@@ -29,7 +29,6 @@ jobs:
     env:
       CEMU_URL: https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage
       CEMU_SHA: 0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313
-      CEMU_FILE: ${{ runner.temp }}/cemu-cache/Cemu-2.6-x86_64.AppImage
       BUILD_RUN: ${{ inputs.build_run_id || '52808259984' }}
       EXPECTED_SOURCE: ${{ inputs.expected_source || '488fcd36f1435d602c3a9fe4edff97c5b1d7a92b' }}
       EXPECTED_RPX_SHA: ${{ inputs.expected_rpx_sha256 || 'e64ae69288ae6747f67fd4fade11b49aa9efe69c06ea2ae7c0a9e822bb20bd38' }}
@@ -44,6 +43,8 @@ jobs:
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
           [[ "$EXPECTED_RPX_SHA" =~ ^[0-9a-f]{64}$ ]]
+          # Il contesto runner esiste solo dentro gli step, non in jobs.<id>.env.
+          printf 'CEMU_FILE=%s/cemu-cache/Cemu-2.6-x86_64.AppImage\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
           mkdir -p artifacts/cemu
           python3 -B ci/cemu/test_gate.py
       - name: Restore only the pinned official emulator package
