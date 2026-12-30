@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Build nativa, nessun lancio o download automatico: usare checkout verificati.
+set -euo pipefail
+if [[ $# != 4 ]]; then
+  echo "Uso: $0 KODI_ROOT GX2GL_ROOT CAFEGLSL_ROOT BUILD_DIR" >&2; exit 2
+fi
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+kodi="$(realpath "$1")"
+gx="$(realpath "$2")"
+cafe="$(realpath "$3")"
+build="$(realpath -m "$4")"
+: "${DEVKITPRO:?Impostare DEVKITPRO}"
+: "${DEVKITPPC:?Impostare DEVKITPPC}"
+export PATH="$DEVKITPPC/bin:$DEVKITPRO/portlibs/wiiu/bin:$DEVKITPRO/portlibs/ppc/bin:$PATH"
+require_pin() {
+  [[ "$(git -C "$1" rev-parse HEAD)" == "$2" ]] || { echo "Pin errato: $1" >&2; exit 1; }
+  git -C "$1" diff --quiet HEAD -- || { echo "Sorgenti modificati: $1" >&2; exit 1; }
+}
+require_pin "$kodi" a3a448d26b8d560a65655dab2cd122994dc4e146
+require_pin "$gx" 25fb14263e510e44e42ee523c5619dbfd0cd866e
+require_pin "$cafe" fc444366ecf038914385e88dc2cc7903ef058a67
+(
+  cd "$cafe"
+  # La cache non può appartenere a un altro compiler/pin/configurazione.
+  fingerprint="$(printf '%s\n' "$(git rev-parse HEAD)" "$(powerpc-eabi-gcc --version)" "$(meson --version)" 'cafe-wiiu-static-r600-release-v1' | sha256sum | cut -d' ' -f1)"
+  if [[ -f build-cafe/build.ninja ]]; then
+    [[ -f build-cafe/kodi-build-fingerprint && "$(cat build-cafe/kodi-build-fingerprint)" == "$fingerprint" ]] || {
+      echo "build-cafe preesistente con provenance non verificabile: usare checkout pulito" >&2; exit 1;
+    }
+  else
+    bash cafecompiler/meson-cross.sh wiiu ppccross-ci build-cafe \
+      -Dtools= -Dgallium-drivers=r600 -Dvulkan-drivers= \
+      -Dglx=disabled -Degl=disabled -Dplatforms= -Dllvm=disabled \
+      -Db_sanitize=none -Db_lundef=false -Db_staticpic=false -Db_lto=false \
+      --buildtype=release
+    printf '%s\n' "$fingerprint" > build-cafe/kodi-build-fingerprint
+  fi
+  ninja -C build-cafe cafecompiler/libcafeglsl.a
+)
+cmake -S "$root" -B "$build" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DKODI_ROOT="$kodi" -DGX2GL_ROOT="$gx" -DGX2GL_CAFEGLSL_ROOT="$cafe"
+cmake --build "$build"
