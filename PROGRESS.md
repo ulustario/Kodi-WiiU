@@ -1,11 +1,12 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 30 dicembre 2026 (Europe/Rome).
+Ultimo aggiornamento: 30 dicembre 2026, 18:48 CET.
 
 ## Stato verificato
 
 - Repository pubblico creato, licenza GPL-2.0, commit iniziale [4c679db](https://github.com/ulustario/Kodi-WiiU/commit/4c679db0b922c3cf0c5389c8d622099783c71fb7).
 - Studio sorgente [0c38e15](https://github.com/ulustario/Kodi-WiiU/commit/0c38e1579a531f81158b91d43f04d8d4082f868a) pubblicato in [docs/ARCHITECTURE_RESEARCH.md](docs/ARCHITECTURE_RESEARCH.md).
+- [Piano riproducibile e primo gate](docs/BUILD_AND_FIRST_GATE.md) pubblicato in `40799750788e447e6dada8384a8ab85e0066f9da`: digest immagine devkitPro, API WUT e percorso di build, FFmpeg moderna, dipendenze Python e rischio TLS documentato.
 - Nessun codice di port, build o test hardware eseguito. Nessun binario pronto.
 
 ## Prerequisiti / versioni candidate
@@ -17,7 +18,8 @@ Le versioni sono punti di partenza verificati nel sorgente, non una toolchain gi
 | Kodi 21.3 Omega | [a3a448d](https://github.com/xbmc/xbmc/commit/a3a448d26b8d560a65655dab2cd122994dc4e146) |
 | Kodi dipendenze | FFmpeg 6.0.1, Python 3.11.7, Kodi Python API 3.0.1 |
 | Target | Wii U PowerPC 32 bit big-endian, WUT/devkitPPC; versione compilatore/container da fissare prima della build |
-| WUT | [be7e282](https://github.com/devkitPro/wut/commit/be7e2827328d828e962bab75907a9bf2c5634750) |
+| WUT | [v1.9.2, 0e216c3](https://github.com/devkitPro/wut/commit/0e216c360a305f2fa9ff7eca948132204bfc13ae) (corregge snapshot preliminare 1.7.0) |
+| Immagine devkitPPC ufficiale | `devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170` (amd64, tag 20261102; pacchetti effettivi da inventariare) |
 | Esempi WUT | [011d95b](https://github.com/devkitPro/wut-examples/commit/011d95b67c6ed87ccff8b62d5e55ae4eaea1c7a5) |
 | FFmpeg Wii U | [24997bd](https://github.com/GaryOderNichts/ffmpeg-wiiu/commit/24997bdb3e5a3bc666f05e1497b0c102390f9ae0) (API storica, da adattare) |
 | GX2GL | [25fb142](https://github.com/vbarros22/gx2gl/commit/25fb14263e510e44e42ee523c5619dbfd0cd866e) (compatibilità GL da misurare) |
@@ -26,11 +28,11 @@ Le versioni sono punti di partenza verificati nel sorgente, non una toolchain gi
 
 ## Sequenza di lavoro
 
-1. Completare la ricognizione di Kodi su architetture analoghe, port Wii U, librerie di rete/audio/video, GX2 e toolchain; confrontare direttamente i sorgenti e le licenze.
+1. Prima ricognizione svolta; completare la ricognizione di Kodi su architetture analoghe, port Wii U, librerie di rete/audio/video, GX2 e toolchain; confrontare direttamente i sorgenti e le licenze.
 2. Disegnare i confini OS, grafica, input, filesystem, rete, Python. Fissare versioni e criteri di prova. **Non introdurre codice prima di una motivazione tecnica verificabile.**
-3. Primo gate futuro: build WUT minimale riproducibile, display TV/DRC e touchscreen VPAD (coordinate, tap, swipe, keyboard).
+3. Primo gate documentato: build WUT minimale riproducibile, display TV/DRC e touchscreen VPAD (coordinate e tap), AX 48 kHz, cleanup ProcUI; [criteri dettagliati](docs/BUILD_AND_FIRST_GATE.md#3-gate-0-prova-nativa-minima-proposta-non-implementata). Tastiera, swipe, integrazione Kodi seguiranno.
 4. Gate futuro: decoder H.264 con fixture originale sintetica, verifica stride/pitch, colore e sincronizzazione audio-video. Confrontare FFmpeg attuale con il backend storico.
-5. Gate futuro: bootstrap Kodi effettivo, menu e player, Python e API add-on, test di compatibilità con Stream4Me senza accesso a servizi o materiali non autorizzati.
+5. Gate futuro: bootstrap Kodi effettivo, menu e player, Python e API add-on, test di compatibilità con Stream4Me con contenuto locale/legittimo. **Rete reale non ancora sicura:** pacchetto mbedTLS Wii U usa `rand()` basato su tick nella patch entropy; serve una sorgente CSPRNG affidabile e verifica certificati/hostname, altrimenti fallire chiuso. Nessuna credenziale reale durante i test.
 6. Hardware reale: validare stabilità, carico CPU/RAM, frame pacing, I/O e compatibilità. Nessun risultato emulator-only è prova di prestazioni Wii U.
 
 ## Vincoli
