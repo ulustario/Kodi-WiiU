@@ -1,0 +1,57 @@
+# Precedenti verificati per Kodi nativo su Wii U
+
+Ricerca complementare ad ARCHITECTURE_RESEARCH.md, 30 dicembre 2026. **Non è una build Kodi Wii U.** Le fonti sono codice pubblico, documentazione primaria e dichiarazioni degli autori; nessun contenuto multimediale commerciale è stato acquisito. I repository con licenze non compatibili con Kodi GPLv2 sono riferimenti tecnici, non sorgenti da incorporare. Nessuna prova hardware eseguita da noi.
+
+## 1. Kodi moderno su PowerPC: cosa è già dimostrato
+
+Debian sid pubblica un binario Kodi 21.3 (2:21.3+dfsg-2+b1) per ppc64, un port non ufficiale **big-endian**, distinto da ppc64el. Pacchetto circa 8,9 MB, installato circa 41 MB (dimensione disco, NON RAM). Fonti: [pacchetto kodi-bin](https://packages.debian.org/en/sid/kodi-bin), [tabella architetture Debian](https://www.debian.org/ports/index). Ciò dimostra che una distribuzione moderna ha prodotto binari BE, non che Kodi funzioni nativamente su Espresso o persino che tutti i test siano passati. Linux ppc64 usa ABI e servizi diversi (glibc, GL/VAAPI, FFmpeg e Python distribuiti). Un indice deb-multimedia per powerpc32 è emerso nella ricerca ma non verificabile direttamente: non lo consideriamo un precedente confermato.
+
+**Azione:** mantenere il target Wii U PPC32 separato; confrontare i fix pubblici di packaging per endian/atomic/size_t, non riusare i binari Linux. Gate di serializzazione indipendente su valori noti LE/BE, PCM, texture e demux; non confondere compilazione con correttezza.
+
+## 2. WUT: non partire da una release con thread obsoleti
+
+Il pin storico della prima ricerca precedeva cambi significativi. [WUT 1.9.2](https://github.com/devkitPro/wut/releases/tag/v1.9.2), commit `0e216c360a305f2fa9ff7eca948132204bfc13ae`, include le correzioni di GX2/DMAE e VPAD; 1.9.0 integra [thread syscall PR434](https://github.com/devkitPro/wut/pull/434) e cambi socket select/poll; 1.9.1 corregge lock_try_acquire. 1.8 corregge la firma di H264DECSetParam_USER_MEMORY (void**) e compatibilità GCC15. Verificare insieme versione pacchetto devkitPPC/WUT, senza cambiare arbitrariamente toolchain.
+
+Il [provider wut_thread.c](https://github.com/devkitPro/wut/blob/0e216c360a305f2fa9ff7eca948132204bfc13ae/libraries/wutnewlib/wut_thread.c) implementa create/join/detach/exit/self e condvar con OSFastCond e alarm. Non equivale necessariamente al POSIX completo: cond_signal usa broadcast, pulizia TLS è incompleta, il join non restituisce ogni valore atteso. Evitare cmake che faccia sembrare funzionanti test di pthread non eseguiti. Gate reale C++ std::thread, atomic, pthread condvar con predicato/ripetizioni/timeout, return dal join, detach e distruttori TLS prima di CPython e FFmpeg.
+
+## 3. Decoder in servizi nativi esistenti: confine comune NV12
+
+### CoffeeFlix
+[Repository e patch H264](https://github.com/Roastedd/CoffeeFlix/blob/ae5f63e0e3a120f1edcd0f6a46dae2f9d848e24f/tools/patches/ffmpeg/0001-h264_wiiu-fix-buffer-overflow-and-frame-order.patch), pin `ae5f63e0e3a120f1edcd0f6a46dae2f9d848e24f`. Licenza PolyForm Noncommercial 1.0.0: **non importare il codice**. L'autore dichiara H.264 hardware fino a 1080p, modalità 60 fps opzionale, codec alternativi in software con limiti maggiori. Non è benchmark nostro né prova che Kodi possa farlo.
+
+Il diff mostra correzioni concrete per decodifica NV12: pitch arrotondato a 256 byte, altezza a 16, UV dopo l'intera area Y padded, allocazioni allineate a 1024, verifica memoria richiesta dal decoder/packet, metadati callback (dimensioni/crop/PTS), ordine dei B frame, variazioni formato e possibilità di superficie del chiamante. Frequenze e costi dei frame/copie sono registrati periodicamente. La memoria riservata al decoder è dell'ordine di 38,5 MiB nel progetto; frame max circa 5,67 MiB secondo i suoi limiti, non budget Kodi stabilito.
+
+Da **non** generalizzare: patch usa API FFmpeg legacy, fallback euristici su output mancante e riordino, flush che azzera code/PTS non prova reset/drain hardware, possibile ritorno ritardato del framebuffer. Verificare indipendentemente WUT, specifiche FFmpeg, callback e contratto di ownership. Le discussioni degli sviluppatori [CoffeeFlix](https://www.reddit.com/r/WiiUHacks/comments/1wr6g5k/coffeeflix_v230_is_out_youtube_comments_playback/) e [Ufin/Jellyfin](https://www.reddit.com/r/wiiu/comments/1wrs6sl/i_made_a_native_jellyfin_client_for_the_wii_u/) indicano progetti reali e limiti di rete, non prestazioni certificate.
+
+### Moonlight Wii U
+[decode.c](https://github.com/GaryOderNichts/moonlight-wiiu/blob/760e776193f942b7d407028a8389a4f30a9331f2/src/wiiu/decode.c), [wiiu.c](https://github.com/GaryOderNichts/moonlight-wiiu/blob/760e776193f942b7d407028a8389a4f30a9331f2/src/wiiu/wiiu.c), pin `760e776193f942b7d407028a8389a4f30a9331f2`, GPLv3 (reference only). Conferma indipendentemente allineamenti decoder e uso della stessa memoria come superfici GX2 lineari R8/Y + RG8/UV. UV segue imageSize della superficie Y: verificare dimensione padded e unità del pitch (RG8 ha 2 byte/texel). Code live e drop dei frame non sono equivalenti a riproduzione file con B frame; buffer di ingresso fisso e callback semplificata non vanno generalizzati. Il README consiglia collegamento cablato e avvio da risoluzioni/bitrate modesti.
+
+### Chiaki-ng Wii U
+[video.cpp](https://github.com/MysticFlipFlop/chiaki-ng-wii-u/blob/2f8ef5cd5bada379aaa4ca551413f7c2c7f56c90/wiiu/src/video.cpp), [audio.cpp](https://github.com/MysticFlipFlop/chiaki-ng-wii-u/blob/2f8ef5cd5bada379aaa4ca551413f7c2c7f56c90/wiiu/src/audio.cpp), pin `2f8ef5cd5bada379aaa4ca551413f7c2c7f56c90`, AGPLv3 con eccezione OpenSSL (reference only). README riferisce test su console reale, non funzionamento Cemu, baseline suggerita 540p60/5 Mbps. Commenti dello sviluppatore riportano circa 7,8 ms/frame di costo memcpy+DCFlush a 720p e circa 178 MB/s a 540p; non sono misure di Kodi. Passa a superfici user-memory NV12 allineate in modo esplicito, pubblica il frame dal thread decoder e usa GX2 nel thread principale. Triple buffering attenua attese, ma non basta a dimostrare la retirement GPU: servono timestamp/fence e refcount di proprietà.
+
+Rischio confermato da commento nel reset: GX2DrawDone durante HOME/background può causare DSI sulla console. Non attendere fence se il contesto è invalidato; sospendere producer, drenare/ritirare nel contesto valido, poi ricreare la generazione al ritorno. Non basta saltare l'attesa e liberare memoria ancora referenziata. Audio: due voci AX mono/PCM16 nativo in ring, TV e DRC configurati, 48 kHz senza resample, callback riempie o azzera a underflow. Ring da 8192 campioni/canale (~170 ms) è una scelta streaming di quel progetto, non default Kodi obbligatorio. Sorgente [thread.c](https://github.com/MysticFlipFlop/chiaki-ng-wii-u/blob/2f8ef5cd5bada379aaa4ca551413f7c2c7f56c90/lib/src/thread.c) mostra shim OSThread/condvar polling per vecchio ambiente; preferire i syscall WUT attuali e testarne la semantica, non copiare lo shim.
+
+### Gate suggerito (indipendente, senza media protetti)
+- H.264 generato con forme geometriche originali e numeri frame, 480p/720p/1080p, B frame e PTS distinti, dimensioni/crop odd compatibili con 4:2:0, seek/reset e cambio risoluzione. Non usare film, giochi o tracce musicali protette.
+- Per ogni superficie calcolare stride, padded height, byte Y/UV, verifica overflow e range, alignment CPU/GPU; usare pattern cromatico per verificare U/V, pitch e colorimetria. Hash frame attesi CPU dove utile.
+- Slot `free → decode → ready → submitted → retired`; escludere scrittura su tutti gli slot sottoposti a GPU, non solo il front; timestamp di retirement e generazione per resize/seek. Un solo owner e corretto destroy. PP32/BE test di packing esplicito.
+- Log separati: decode wall e CPU time, memcpy/DCFlush, queue highwater e lateness, submit/retire GPU, drop per causa, decoder/frame/texture bytes, audio underrun e drift AV. Misurare su hardware reale, emulatori solo correttezza/log dove implementato. Niente promesse 1080p60.
+- Audio PCM sintetico con impulsi non musicali, stereo 48 kHz nativo senza ricampionare; prove ring wrap, pausa, seek, device route, underrun e shutdown. Validare video indipendentemente.
+
+## 4. UI, lifecycle, touch e VFS da precedenti nativi
+
+[dborth/libgui](https://github.com/dborth/libgui/tree/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef), pin `d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef`, README indica GPL senza chiarire versione: non incorporare sorgenti. È un frontend nativo per emulatori, non un port Kodi:
+
+- [WutVideoDriver.cpp](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/source/drivers/wut/WutVideoDriver.cpp) registra draw, flush CPU ranges, riproduce la coda una volta TV e una volta DRC, evita bind ripetuti. Usa submitted/retired timestamp GX2 e attende una volta per frame prima di riutilizzare vertex buffer; verifica swap/flip pendenti. Il [changelog](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/CHANGELOG.md) riferisce raddoppio circa della velocità menu in una revisione, non FPS assoluti. Lezioni: ridurre submission e barrier, preservare ordine di disegno/clipping, risorse persistenti, retire prima di free.
+- [WutPlatform.cpp](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/source/drivers/wut/WutPlatform.cpp) usa ProcUI/WHB per Paused/Closed/Exiting. Callback dopo perdita GX2/MEM1 non disegna; pump per frame. Provare HOME/resume in ripetizione con rendering e audio, gestione generazioni.
+- [WutInputDriver.cpp](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/source/drivers/wut/WutInputDriver.cpp) normalizza touch calibrato verso canvas; sample assente non genera nuovi edge, tap sul rilascio, drag/fling separati. Kodi deve conservare il proprio handler touch, mappando 854x480 DRC nel viewport/letterbox; no A sintetico al touch-down. Gate press/move/release, no sample e disconnessione.
+- [Storage](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/doc/storage.md), [WutFileSystemDriver.cpp](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/source/drivers/wut/WutFileSystemDriver.cpp), [network shares](https://github.com/dborth/libgui/blob/d19bb61078f1de9ba81cd0c3a3f51619bc7e7bef/doc/network-shares.md): SD tramite WHB/FSA una volta; USB opzionale via libmocha/libdvm, mount può durare secondi, unplug con letture effettive e cancellazione. Non interrogare/scrivere memoria di sistema o raw device; identificatori slot non persistenti. SMB2 con libsmb2 come alternativa da valutare se libsmbclient non portabile (adapter VFS nuovo, non ABI drop-in); connessioni cancellabili e senza password nei log. Prima solo SD, percorsi profilati in lettura/scrittura separata, poi USB/rete autorizzata.
+
+## Priorità risultante
+
+1. ABI, thread/network/storage WUT aggiornati e riproducibili.
+2. GX2 UI semplice, touch e lifecycle reale senza FFmpeg/CPython.
+3. Decoder standalone + superfici NV12, fixture generiche e audio AX.
+4. Adattamento Kodi player e demux sul precedente percorso validato, poi plugin Python con le dipendenze minime e test reali. Niente copia di codice con licenze incompatibili, niente implementazione speculativa.
+
+Le fonti sopra restringono i rischi ingegneristici, non dimostrano un Kodi nativo completo né prestazioni finali. Le verifiche sui singoli progetti sono consultazioni del codice/documentazione, non nostre esecuzioni.
