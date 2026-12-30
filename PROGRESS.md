@@ -1,6 +1,6 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 30 dicembre 2026, 18:52 CET.
+Ultimo aggiornamento: 30 dicembre 2026, 18:54 CET.
 
 ## Stato verificato
 
@@ -33,7 +33,7 @@ Le versioni sono punti di partenza verificati nel sorgente, non una toolchain gi
 2. Disegnare i confini OS, grafica, input, filesystem, rete, Python. Fissare versioni e criteri di prova. **Non introdurre codice prima di una motivazione tecnica verificabile.**
 3. Primo gate documentato: build WUT minimale riproducibile, display TV/DRC e touchscreen VPAD (coordinate e tap), AX 48 kHz, cleanup ProcUI; [criteri dettagliati](docs/BUILD_AND_FIRST_GATE.md#3-gate-0-prova-nativa-minima-proposta-non-implementata). Tastiera, swipe, integrazione Kodi seguiranno.
 4. Gate futuro: decoder H.264 con fixture originale sintetica, verifica stride/pitch, colore e sincronizzazione audio-video. Confrontare FFmpeg attuale con il backend storico.
-5. Gate futuro: bootstrap Kodi effettivo, menu e player, Python e API add-on, test di compatibilità con Stream4Me con contenuto locale/legittimo. **Rete reale non ancora sicura:** pacchetto mbedTLS Wii U usa `rand()` basato su tick nella patch entropy; serve una sorgente CSPRNG affidabile e verifica certificati/hostname, altrimenti fallire chiuso. Nessuna credenziale reale durante i test.
+5. Gate futuro: bootstrap Kodi effettivo, menu e player, Python e API add-on, test di compatibilità con Stream4Me con contenuto locale/legittimo. **Rete reale non ancora sicura:** pacchetto mbedTLS Wii U usa `rand()` basato su tick nella patch entropy; serve una sorgente CSPRNG affidabile e verifica certificati/hostname, altrimenti fallire chiuso. Nessuna credenziale reale durante i test. [Audit entropy](https://github.com/ulustario/Kodi-WiiU/commit/4c1b370eb91ebc3800ec3b0934c7a8b142e4667b): WUT esporta `NSSGetRandom`, ma non risultano documentati prototipo, qualità ed accesso; Cemu non implementa quell’API. Il percorso TLS nativo OS richiede prove su console, non sostituisce automaticamente Python OpenSSL. Nessuna chiamata ipotetica e fail-closed finché non verificato.
 6. Hardware reale: validare stabilità, carico CPU/RAM, frame pacing, I/O e compatibilità. Nessun risultato emulator-only è prova di prestazioni Wii U.
 
 ## Vincoli
@@ -42,3 +42,6 @@ Le versioni sono punti di partenza verificati nel sorgente, non una toolchain gi
 - Nessun asset/stream protetto, credenziale, SDK proprietario redistribuito.
 - Ogni aggiornamento deve riportare commit, build, log, prerequisiti e distinzione tra confermato, ipotesi e da verificare.
 - Opzioni e release solo dopo test verificati; i risultati temporanei non vanno accumulati inutilmente.
+
+## Chiusura ricognizione iniziale
+Piano per primo gate nativo riproducibile, display TV/DRC, touch, H.264, audio e add-on definito; fonti e precedenti fissati. La ricognizione iniziale è conclusa. Resta da installare/verificare il container effettivo, compilare la prima prova minima e collaudare emulatore e hardware. Non è stato scritto un port, né dichiarata compatibilità funzionante.
