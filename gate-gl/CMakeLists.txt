@@ -1,0 +1,48 @@
+cmake_minimum_required(VERSION 3.13)
+project(kodi_wiiu_gl_gate LANGUAGES C CXX)
+if(NOT CAFEOS OR NOT CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "Usare il toolchain ufficiale WiiU.cmake di devkitPro")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(Git REQUIRED)
+set(KODI_ROOT "" CACHE PATH "Kodi 21.3 al pin")
+set(GX2GL_ROOT "" CACHE PATH "gx2gl al pin")
+set(GX2GL_CAFEGLSL_ROOT "" CACHE PATH "CafeGLSL al pin, compilato staticamente")
+function(require_pin path pin)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${path}" rev-parse HEAD
+                    RESULT_VARIABLE rc OUTPUT_VARIABLE head OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT rc EQUAL 0 OR NOT head STREQUAL pin)
+        message(FATAL_ERROR "Commit inatteso: ${path}, atteso ${pin}, trovato ${head}")
+    endif()
+    # I checkout usati dal gate devono conservare i sorgenti tracciati originali.
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${path}" diff --quiet HEAD --
+                    RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "Checkout tracciato modificato: ${path}")
+    endif()
+endfunction()
+require_pin("${KODI_ROOT}" a3a448d26b8d560a65655dab2cd122994dc4e146)
+require_pin("${GX2GL_ROOT}" 25fb14263e510e44e42ee523c5619dbfd0cd866e)
+require_pin("${GX2GL_CAFEGLSL_ROOT}" fc444366ecf038914385e88dc2cc7903ef058a67)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/original_shaders.py"
+                "${KODI_ROOT}" "${CMAKE_BINARY_DIR}/generated/original_gui_shaders.hpp"
+                "${CMAKE_BINARY_DIR}/original-gui-shaders.sha256"
+                RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Generazione shader originali fallita")
+endif()
+add_subdirectory("${GX2GL_ROOT}" "${CMAKE_BINARY_DIR}/gx2gl")
+add_executable(kodi-wiiu-gl-gate source/main.cpp)
+target_compile_features(kodi-wiiu-gl-gate PRIVATE cxx_std_17)
+target_compile_options(kodi-wiiu-gl-gate PRIVATE -Wall -Wextra -Werror)
+target_include_directories(kodi-wiiu-gl-gate PRIVATE "${CMAKE_BINARY_DIR}/generated")
+target_link_libraries(kodi-wiiu-gl-gate PRIVATE gl33_gx2_core wut m)
+target_link_options(kodi-wiiu-gl-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/gl-gate.map")
+wut_create_rpx(kodi-wiiu-gl-gate)
+wut_create_wuhb(kodi-wiiu-gl-gate
+    NAME "Kodi Wii U GL compatibility" SHORTNAME "Kodi GL Gate" AUTHOR "Kodi-WiiU contributors"
+    OUTPUT "${CMAKE_BINARY_DIR}/kodi-wiiu-gl-gate.wuhb")
+get_target_property(gate_rpx kodi-wiiu-gl-gate WUT_RPL)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/gl-gate-files.txt"
+    CONTENT "$<TARGET_FILE:kodi-wiiu-gl-gate>\n${gate_rpx}\n${CMAKE_BINARY_DIR}/kodi-wiiu-gl-gate.wuhb\n")
