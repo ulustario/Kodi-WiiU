@@ -1,6 +1,6 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 30 dicembre 2026, 19:01 CET.
+Ultimo aggiornamento: 30 dicembre 2026, 19:02 CET.
 
 ## Stato verificato
 
@@ -8,7 +8,7 @@ Ultimo aggiornamento: 30 dicembre 2026, 19:01 CET.
 - Studio sorgente [0c38e15](https://github.com/ulustario/Kodi-WiiU/commit/0c38e1579a531f81158b91d43f04d8d4082f868a) pubblicato in [docs/ARCHITECTURE_RESEARCH.md](docs/ARCHITECTURE_RESEARCH.md).
 - [Piano riproducibile e primo gate](docs/BUILD_AND_FIRST_GATE.md) pubblicato in `40799750788e447e6dada8384a8ab85e0066f9da`: digest immagine devkitPro, API WUT e percorso di build, FFmpeg moderna, dipendenze Python e rischio TLS documentato.
 - [Precedenti Wii U e PowerPC](docs/PORT_PRECEDENTS.md) pubblicati in `eccfbd2da4d7cb23be2905f9a6c76191c3e7d5bd`: Debian Kodi ppc64 BE (non Wii U), WUT 1.9.2 threading e limiti, CoffeeFlix/Moonlight/Chiaki H.264 NV12, allineamenti, ritardo GPU e gestione HOME/ProcUI, libgui TV/DRC e touch. Licenze incompatibili solo spunti, nessun codice importato.
-- Prima prova minima nativa preparata; nessun port Kodi completo né test hardware eseguito. Nessun binario verificato ancora.
+- Prima prova minima nativa preparata; nessun port Kodi completo né test hardware eseguito. RPX e WUHB Gate0 verificati come build, non eseguiti.
 
 ## Prerequisiti / versioni candidate
 
@@ -48,5 +48,10 @@ Piano per primo gate nativo riproducibile, display TV/DRC, touch, H.264, audio e
 
 ## Primo gate implementato — 30 dicembre, 19:01 CET
 - [Commit 424154f](https://github.com/ulustario/Kodi-WiiU/commit/424154f3036e5e234337f4e162f3b8086d82d026) contiene il primo test documentato in `gate0/`: ProcUI/TV-DRC actual WHB, VPAD calibrato, AX 48 kHz clock/ownership, cleanup, verifica RPX/WUHB, manifest toolchain. Test sintassi host e negativi header formato riusciti, non collaudo target. Workflow pubblico free, immagine fissata per digest, 7 giorni log e binari temporanei.
-- [Run 52807915189](https://github.com/ulustario/Kodi-WiiU/actions/runs/52807915189): container ufficiale inizializzato, checkout riuscito; fase build fallita prima della compilazione per `git rev-parse` ownership diversa nel container. [Correzione 488fcd36](https://github.com/ulustario/Kodi-WiiU/commit/488fcd36f1435d602c3a9fe4edff97c5b1d7a92b) trust soltanto nella singola invocazione e checkout fisico verificato con GITHUB_WORKSPACE/GITHUB_SHA, non wildcard. [Run 52808259984](https://github.com/ulustario/Kodi-WiiU/actions/runs/52808259984) in corso. RPX non ancora confermato.
+- [Run 52807915189](https://github.com/ulustario/Kodi-WiiU/actions/runs/52807915189): container ufficiale inizializzato, checkout riuscito; fase build fallita prima della compilazione per `git rev-parse` ownership diversa nel container. [Correzione 488fcd36](https://github.com/ulustario/Kodi-WiiU/commit/488fcd36f1435d602c3a9fe4edff97c5b1d7a92b) trust soltanto nella singola invocazione e checkout fisico verificato con GITHUB_WORKSPACE/GITHUB_SHA, non wildcard. [Run 52808259984](https://github.com/ulustario/Kodi-WiiU/actions/runs/52808259984) conclusa con successo. RPX/WUHB confermati come binari nativi; esecuzione non ancora verificata.
 - Nuovo requisito utente: **Cemu in GitHub Actions e cache**, pacchetto ufficiale fissato per release/checksum e cache separata minimale, display virtuale e Mesa software quando compatibile, test RPX homebrew senza firmware/asset distribuiti. Conservare log/immagini utili e marcare solo marker reali; nessun PASS su timeout o API non implementata. Cemu non dimostra prestazioni Wii U o touch fisico, H.264 hardware e TLS necessitano prove dedicate. In studio.
+
+### Esito Gate0 seconda build
+- [Artifact 18263553292](https://github.com/ulustario/Kodi-WiiU/actions/runs/52808259984/artifacts/18263553292) verificato direttamente. `KODI_WIIU_GATE0_TOUCH_HOST_PASS`, `KODI_WIIU_GATE0_FORMAT_PASS`, `KODI_WIIU_GATE0_BUILD_PASS (native execution not tested)`. ELF32 BE PPC ET_EXEC 1.010.192 byte; RPX tipo FE01 64.703 byte, SHA256 `e64ae69288ae6747f67fd4fade11b49aa9efe69c06ea2ae7c0a9e822bb20bd38`; WUHB 65.520 byte SHA256 `e52a03e8a1948cd6a132b8af1535e9169731118dffff6cec20435ca9bf8efa48`. Entrambi hash ricalcolati e corrispondenti a SHA256SUMS. Nessun claim Cemu/hardware.
+- Inventario effettivo del container immutabile: devkitPPC r51-1 / GCC16.2.0 target powerpc-eabi, newlib4.6.0.20260123-4, WUT1.9.2-1, wut-tools1.3.5-1, WiiU CMake1.3.2-1, CMake3.31.6, SDL2 2.32.10-2, curl8.7.1-4, mbedtls2.28.8-1, zlib1.3.1-1. Hash WiiU.cmake `1e868f8e0b68253dc1c98d62b9934cc7fba359d2bc2cf0e484b417516e5a88cf`; GCC `be3ef2cd21bc7da3f0689c3be2a0c427ad0f0df4b808281c1d4a99064456b302`; elf2rpl `3cabdacf59452a2ae556abf2cac1d1cd722e413ccc1a4236688028c6177c66e7`; wuhbtool `c7805e61cb714a7c128e3c355bdc13c2a0b441d8e400d6201f9ee0c6b16b367a`.
+- Primo test nativo della toolchain dunque riuscito. Prossimo gate Cemu con cache ufficiale, log effettivi e limite verifiche software/hardware.
