@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+repo="$(cd "$root/.." && pwd -P)"
 if [[ $# != 2 ]]; then
     echo "Uso: bash gate0/build.sh <build-dir> <artifact-dir>" >&2
     exit 2
@@ -12,9 +13,21 @@ out="$(cd "$2" && pwd)"
 : "${DEVKITPPC:?DEVKITPPC non definito}"
 test -f "$DEVKITPRO/cmake/WiiU.cmake"
 test -x "$DEVKITPPC/bin/powerpc-eabi-gcc"
+# Il checkout nel container conserva l’UID del runner. Autorizzazione solo
+# per questo percorso fisico, soltanto nella singola invocazione Git.
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    : "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE non definito}"
+    : "${GITHUB_SHA:?GITHUB_SHA non definito}"
+    [[ "$(cd "$GITHUB_WORKSPACE" && pwd -P)" == "$repo" ]]
+fi
+[[ "$(git -c safe.directory="$repo" -C "$repo" rev-parse --show-toplevel)" == "$repo" ]]
+source_sha="$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)"
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    [[ "$source_sha" == "$GITHUB_SHA" ]]
+fi
 {
     printf 'configured_container=%s\n' "${GATE0_CONTAINER_IMAGE:-local-unverified}"
-    printf 'source='; git -C "$root" rev-parse HEAD
+    printf 'source=%s\n' "$source_sha"
     dkp-pacman -Q
     "$DEVKITPPC/bin/powerpc-eabi-gcc" --version
     "$DEVKITPPC/bin/powerpc-eabi-gcc" -dumpmachine
