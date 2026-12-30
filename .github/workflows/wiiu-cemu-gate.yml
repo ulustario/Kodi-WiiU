@@ -1,0 +1,105 @@
+name: Wii U Cemu Gate 0
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Run ID con artifact wiiu-gate0 ancora valido
+        required: true
+        default: '52808259984'
+      expected_source:
+        description: Commit sorgente esatto del RPX
+        required: true
+        default: '488fcd36f1435d602c3a9fe4edff97c5b1d7a92b'
+      expected_rpx_sha256:
+        description: SHA256 del RPX verificato
+        required: true
+        default: 'e64ae69288ae6747f67fd4fade11b49aa9efe69c06ea2ae7c0a9e822bb20bd38'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-cemu-gate.yml'
+      - 'ci/cemu/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CEMU_URL: https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage
+      CEMU_SHA: 0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313
+      CEMU_FILE: ${{ runner.temp }}/cemu-cache/Cemu-2.6-x86_64.AppImage
+      BUILD_RUN: ${{ inputs.build_run_id || '52808259984' }}
+      EXPECTED_SOURCE: ${{ inputs.expected_source || '488fcd36f1435d602c3a9fe4edff97c5b1d7a92b' }}
+      EXPECTED_RPX_SHA: ${{ inputs.expected_rpx_sha256 || 'e64ae69288ae6747f67fd4fade11b49aa9efe69c06ea2ae7c0a9e822bb20bd38' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate inputs and classifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXPECTED_RPX_SHA" =~ ^[0-9a-f]{64}$ ]]
+          mkdir -p artifacts/cemu
+          python3 -B ci/cemu/test_gate.py
+      - name: Restore only the pinned official emulator package
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ env.CEMU_FILE }}
+          key: cemu-linux-x64-v2.6-sha256-${{ env.CEMU_SHA }}
+      - name: Verify Cemu even on cache hit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$CEMU_FILE")"
+          if [[ ! -f "$CEMU_FILE" ]]; then
+            curl --fail --location --retry 3 "$CEMU_URL" -o "$CEMU_FILE.part"
+            mv "$CEMU_FILE.part" "$CEMU_FILE"
+          fi
+          [[ "$(stat -c %s "$CEMU_FILE")" == 61423960 ]]
+          printf '%s  %s\n' "$CEMU_SHA" "$CEMU_FILE" | sha256sum --check
+          chmod 755 "$CEMU_FILE"
+          printf '%s  Cemu-2.6-x86_64.AppImage\n' "$CEMU_SHA" > artifacts/cemu/cemu-sha256.txt
+      - name: Save verified package before running the guest
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ env.CEMU_FILE }}
+          key: cemu-linux-x64-v2.6-sha256-${{ env.CEMU_SHA }}
+      - name: Reuse the native build artifact (no compilation)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-gate0
+          path: ${{ runner.temp }}/wiiu-gate0-input
+          repository: ${{ github.repository }}
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install software display and diagnostics
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick \
+            mesa-vulkan-drivers vulkan-tools mesa-utils libgl1-mesa-dri libgl1 libegl1 \
+            libgtk-3-0t64 libasound2t64 libpulse0 pulseaudio pulseaudio-utils
+      - name: Run pinned RPX on Cemu, receive guest evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'build_run=%s\nsource=%s\nrpx_sha256=%s\n' "$BUILD_RUN" "$EXPECTED_SOURCE" "$EXPECTED_RPX_SHA" > artifacts/cemu/input-proof.txt
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/cemu/gate.py --cemu "$CEMU_FILE" \
+            --artifact "$RUNNER_TEMP/wiiu-gate0-input" --source "$EXPECTED_SOURCE" \
+            --rpx-sha "$EXPECTED_RPX_SHA" --output artifacts/cemu
+      - name: Upload emulator logs and actual screenshots even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-cemu-gate0
+          path: artifacts/cemu/
+          if-no-files-found: warn
+          retention-days: 7
