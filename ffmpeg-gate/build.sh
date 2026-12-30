@@ -24,6 +24,7 @@ head="$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)"
 tar_sha=945e34840092dc0fd3824eb1af2be79868af2afb4fe13159b19a9bcfc464cc4d53243c13ff065199290e9393ddbf4b1c5c8abccf83a31a31d6c7490e499fd1fc
 url=https://mirrors.kodi.tv/build-deps/sources/ffmpeg-6.0.1.tar.gz
 tool="$DEVKITPPC/bin/powerpc-eabi-"
+[[ "$("${tool}gcc" -dumpmachine)" == powerpc-eabi ]] || { echo "Compiler target non PPC"; exit 1; }
 identity="$work/identity.txt"
 {
     printf 'source_tar_sha512=%s\n' "$tar_sha"
@@ -38,6 +39,15 @@ identity="$work/identity.txt"
 cp "$identity" "$out/ffmpeg-identity.txt"
 printf '%s\n' "$head" > "$out/source-commit.txt"
 
+require_define() {
+    local file="$1" key="$2" value="$3"
+    if ! grep -Fxq "#define $key $value" "$file"; then
+        printf 'FF6 config mismatch: %s expected %s=%s\n' "$(basename "$file")" "$key" "$value" >&2
+        grep -E "^#define $key " "$file" >&2 || true
+        return 1
+    fi
+}
+
 validate_prefix() {
     [[ -s "$prefix/lib/libavcodec.a" && -s "$prefix/lib/libavutil.a" &&
        -s "$prefix/include/libavcodec/avcodec.h" && -s "$prefix/include/libavutil/avutil.h" &&
@@ -46,12 +56,15 @@ validate_prefix() {
     (cd "$prefix" && find include lib metadata -type f ! -path metadata/installed.sha256 -print0 | \
          LC_ALL=C sort -z | xargs -0 sha256sum) > "$work/actual-installed.sha256" || return 1
     cmp -s "$work/actual-installed.sha256" "$prefix/metadata/installed.sha256" || return 1
-    grep -Eq '^#define ARCH_PPC 1$' "$prefix/metadata/config.h" || return 1
-    grep -Eq '^#define HAVE_BIGENDIAN 1$' "$prefix/metadata/config.h" || return 1
-    grep -Eq '^#define HAVE_ALTIVEC 0$' "$prefix/metadata/config.h" || return 1
-    grep -Eq '^#define HAVE_VSX 0$' "$prefix/metadata/config.h" || return 1
-    grep -Eq '^#define CONFIG_H264_DECODER 1$' "$prefix/metadata/config_components.h" || return 1
-    grep -Eq '^#define CONFIG_H264_PARSER 1$' "$prefix/metadata/config_components.h" || return 1
+    # FFmpeg6 configure: enabled asm || { arch=c; disable $ARCH_LIST $ARCH_EXT_LIST; }
+    # Il gate sceglie C generico (ARCH_PPC=0), ma il *compiler* ed ogni
+    # singolo oggetto archivio devono essere reali PPC32 big endian.
+    require_define "$prefix/metadata/config.h" ARCH_PPC 0 || return 1
+    require_define "$prefix/metadata/config.h" HAVE_BIGENDIAN 1 || return 1
+    require_define "$prefix/metadata/config.h" HAVE_ALTIVEC 0 || return 1
+    require_define "$prefix/metadata/config.h" HAVE_VSX 0 || return 1
+    require_define "$prefix/metadata/config_components.h" CONFIG_H264_DECODER 1 || return 1
+    require_define "$prefix/metadata/config_components.h" CONFIG_H264_PARSER 1 || return 1
     # Inventario di tutti gli oggetti statici, non un singolo header.
     "${tool}readelf" -h "$prefix/lib/libavcodec.a" "$prefix/lib/libavutil.a" > "$out/target-archive-headers.txt" || return 1
     awk '/Class:/{n++; if($0 !~ /ELF32/)bad=1}
@@ -99,6 +112,8 @@ else
     cp "$tmp/source/COPYING.LGPLv2.1" "$prefix/metadata/"
     (cd "$prefix" && find include lib metadata -type f ! -path metadata/installed.sha256 -print0 | \
         LC_ALL=C sort -z | xargs -0 sha256sum) > "$prefix/metadata/installed.sha256"
+    # Conservare configurazione e hash anche se una verifica successiva fallisce.
+    cp "$prefix/metadata/"{config.h,config_components.h,COPYING.LGPLv2.1,installed.sha256} "$out/"
     validate_prefix || { echo "Target prefix non valido" >&2; exit 1; }
     echo "KODI_WIIU_FF6_LIBRARY_BUILD_VALID"
 fi
