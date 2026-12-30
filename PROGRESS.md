@@ -1,12 +1,13 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 30 dicembre 2026, 18:48 CET.
+Ultimo aggiornamento: 30 dicembre 2026, 18:52 CET.
 
 ## Stato verificato
 
 - Repository pubblico creato, licenza GPL-2.0, commit iniziale [4c679db](https://github.com/ulustario/Kodi-WiiU/commit/4c679db0b922c3cf0c5389c8d622099783c71fb7).
 - Studio sorgente [0c38e15](https://github.com/ulustario/Kodi-WiiU/commit/0c38e1579a531f81158b91d43f04d8d4082f868a) pubblicato in [docs/ARCHITECTURE_RESEARCH.md](docs/ARCHITECTURE_RESEARCH.md).
 - [Piano riproducibile e primo gate](docs/BUILD_AND_FIRST_GATE.md) pubblicato in `40799750788e447e6dada8384a8ab85e0066f9da`: digest immagine devkitPro, API WUT e percorso di build, FFmpeg moderna, dipendenze Python e rischio TLS documentato.
+- [Precedenti Wii U e PowerPC](docs/PORT_PRECEDENTS.md) pubblicati in `eccfbd2da4d7cb23be2905f9a6c76191c3e7d5bd`: Debian Kodi ppc64 BE (non Wii U), WUT 1.9.2 threading e limiti, CoffeeFlix/Moonlight/Chiaki H.264 NV12, allineamenti, ritardo GPU e gestione HOME/ProcUI, libgui TV/DRC e touch. Licenze incompatibili solo spunti, nessun codice importato.
 - Nessun codice di port, build o test hardware eseguito. Nessun binario pronto.
 
 ## Prerequisiti / versioni candidate
