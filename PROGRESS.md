@@ -1,0 +1,41 @@
+# Stato del progetto Kodi-WiiU
+
+Ultimo aggiornamento: 30 dicembre 2026 (Europe/Rome).
+
+## Stato verificato
+
+- Repository pubblico creato, licenza GPL-2.0, commit iniziale [4c679db](https://github.com/ulustario/Kodi-WiiU/commit/4c679db0b922c3cf0c5389c8d622099783c71fb7).
+- Studio sorgente [0c38e15](https://github.com/ulustario/Kodi-WiiU/commit/0c38e1579a531f81158b91d43f04d8d4082f868a) pubblicato in [docs/ARCHITECTURE_RESEARCH.md](docs/ARCHITECTURE_RESEARCH.md).
+- Nessun codice di port, build o test hardware eseguito. Nessun binario pronto.
+
+## Prerequisiti / versioni candidate
+
+Le versioni sono punti di partenza verificati nel sorgente, non una toolchain già collaudata.
+
+| Componente | Riferimento |
+|---|---|
+| Kodi 21.3 Omega | [a3a448d](https://github.com/xbmc/xbmc/commit/a3a448d26b8d560a65655dab2cd122994dc4e146) |
+| Kodi dipendenze | FFmpeg 6.0.1, Python 3.11.7, Kodi Python API 3.0.1 |
+| Target | Wii U PowerPC 32 bit big-endian, WUT/devkitPPC; versione compilatore/container da fissare prima della build |
+| WUT | [be7e282](https://github.com/devkitPro/wut/commit/be7e2827328d828e962bab75907a9bf2c5634750) |
+| Esempi WUT | [011d95b](https://github.com/devkitPro/wut-examples/commit/011d95b67c6ed87ccff8b62d5e55ae4eaea1c7a5) |
+| FFmpeg Wii U | [24997bd](https://github.com/GaryOderNichts/ffmpeg-wiiu/commit/24997bdb3e5a3bc666f05e1497b0c102390f9ae0) (API storica, da adattare) |
+| GX2GL | [25fb142](https://github.com/vbarros22/gx2gl/commit/25fb14263e510e44e42ee523c5619dbfd0cd866e) (compatibilità GL da misurare) |
+| Riferimenti add-on | CPython moderno, Kodi xbmc/xbmcgui/xbmcplugin/xbmcvfs, SQLite, TLS, inputstream dove applicabile; vedere dossier |
+| Riferimenti storici | XBMC4Xbox, XBMC-360 PowerPC, CaféMP: vedere dossier e limiti |
+
+## Sequenza di lavoro
+
+1. Completare la ricognizione di Kodi su architetture analoghe, port Wii U, librerie di rete/audio/video, GX2 e toolchain; confrontare direttamente i sorgenti e le licenze.
+2. Disegnare i confini OS, grafica, input, filesystem, rete, Python. Fissare versioni e criteri di prova. **Non introdurre codice prima di una motivazione tecnica verificabile.**
+3. Primo gate futuro: build WUT minimale riproducibile, display TV/DRC e touchscreen VPAD (coordinate, tap, swipe, keyboard).
+4. Gate futuro: decoder H.264 con fixture originale sintetica, verifica stride/pitch, colore e sincronizzazione audio-video. Confrontare FFmpeg attuale con il backend storico.
+5. Gate futuro: bootstrap Kodi effettivo, menu e player, Python e API add-on, test di compatibilità con Stream4Me senza accesso a servizi o materiali non autorizzati.
+6. Hardware reale: validare stabilità, carico CPU/RAM, frame pacing, I/O e compatibilità. Nessun risultato emulator-only è prova di prestazioni Wii U.
+
+## Vincoli
+
+- Progetto separato da Jet2 e Galaxy-360. Nessun servizio a pagamento o uso PC dell'utente senza accordo.
+- Nessun asset/stream protetto, credenziale, SDK proprietario redistribuito.
+- Ogni aggiornamento deve riportare commit, build, log, prerequisiti e distinzione tra confermato, ipotesi e da verificare.
+- Opzioni e release solo dopo test verificati; i risultati temporanei non vanno accumulati inutilmente.
