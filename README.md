@@ -1,2 +1,20 @@
 # Kodi-WiiU
-Unofficial Kodi port research for Nintendo Wii U: PowerPC, WUT and native H.264 playback.
+
+Progetto indipendente di ricerca per un port nativo di Kodi su Nintendo Wii U (PowerPC, big-endian, WUT/GX2). **Non è una versione funzionante di Kodi per Wii U, né un progetto ufficiale Kodi o Nintendo.** Nessun binario disponibile ancora.
+
+## Obiettivi
+
+- Interfaccia Kodi con TV e GamePad, touchscreen calibrato (selezione, scorrimento, tastiera).
+- Riproduzione H.264 con decodifica hardware Wii U; formati ulteriori solo dopo prova tecnica. H.265/HEVC non è accelerato dall'hardware.
+- Compatibilità con l'ecosistema add-on Python e API Kodi, incluso Stream4Me per contenuti accessibili legittimamente; nessuna promessa di supporto prima dei collaudi.
+- Build riproducibili, dipendenze documentate e test separati host, emulatore e hardware reale.
+- Ricerca prima dell'implementazione: riusare i port e le librerie già disponibili, nel rispetto delle licenze.
+
+## Documentazione viva
+
+- [Stato, prerequisiti e prossimi passi](PROGRESS.md)
+- [Ricerca architetturale e sorgenti di riferimento](docs/ARCHITECTURE_RESEARCH.md)
+
+Base candidata: Kodi 21.3 Omega, con API Python moderne. I port storici XBMC4Xbox, XBMC-360 e i player Wii U sono riferimenti: non costituiscono una base direttamente compilabile.
+
+Niente contenuti protetti, credenziali, stream o dati proprietari nel repository. Licenza del nuovo progetto GPL-2.0; i componenti upstream conservano licenze, attribuzioni e condizioni proprie.
