@@ -1,6 +1,6 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 30 dicembre 2026, 18:54 CET.
+Ultimo aggiornamento: 30 dicembre 2026, 19:01 CET.
 
 ## Stato verificato
 
@@ -8,7 +8,7 @@ Ultimo aggiornamento: 30 dicembre 2026, 18:54 CET.
 - Studio sorgente [0c38e15](https://github.com/ulustario/Kodi-WiiU/commit/0c38e1579a531f81158b91d43f04d8d4082f868a) pubblicato in [docs/ARCHITECTURE_RESEARCH.md](docs/ARCHITECTURE_RESEARCH.md).
 - [Piano riproducibile e primo gate](docs/BUILD_AND_FIRST_GATE.md) pubblicato in `40799750788e447e6dada8384a8ab85e0066f9da`: digest immagine devkitPro, API WUT e percorso di build, FFmpeg moderna, dipendenze Python e rischio TLS documentato.
 - [Precedenti Wii U e PowerPC](docs/PORT_PRECEDENTS.md) pubblicati in `eccfbd2da4d7cb23be2905f9a6c76191c3e7d5bd`: Debian Kodi ppc64 BE (non Wii U), WUT 1.9.2 threading e limiti, CoffeeFlix/Moonlight/Chiaki H.264 NV12, allineamenti, ritardo GPU e gestione HOME/ProcUI, libgui TV/DRC e touch. Licenze incompatibili solo spunti, nessun codice importato.
-- Nessun codice di port, build o test hardware eseguito. Nessun binario pronto.
+- Prima prova minima nativa preparata; nessun port Kodi completo né test hardware eseguito. Nessun binario verificato ancora.
 
 ## Prerequisiti / versioni candidate
 
@@ -45,3 +45,8 @@ Le versioni sono punti di partenza verificati nel sorgente, non una toolchain gi
 
 ## Chiusura ricognizione iniziale
 Piano per primo gate nativo riproducibile, display TV/DRC, touch, H.264, audio e add-on definito; fonti e precedenti fissati. La ricognizione iniziale è conclusa. Resta da installare/verificare il container effettivo, compilare la prima prova minima e collaudare emulatore e hardware. Non è stato scritto un port, né dichiarata compatibilità funzionante.
+
+## Primo gate implementato — 30 dicembre, 19:01 CET
+- [Commit 424154f](https://github.com/ulustario/Kodi-WiiU/commit/424154f3036e5e234337f4e162f3b8086d82d026) contiene il primo test documentato in `gate0/`: ProcUI/TV-DRC actual WHB, VPAD calibrato, AX 48 kHz clock/ownership, cleanup, verifica RPX/WUHB, manifest toolchain. Test sintassi host e negativi header formato riusciti, non collaudo target. Workflow pubblico free, immagine fissata per digest, 7 giorni log e binari temporanei.
+- [Run 52807915189](https://github.com/ulustario/Kodi-WiiU/actions/runs/52807915189): container ufficiale inizializzato, checkout riuscito; fase build fallita prima della compilazione per `git rev-parse` ownership diversa nel container. [Correzione 488fcd36](https://github.com/ulustario/Kodi-WiiU/commit/488fcd36f1435d602c3a9fe4edff97c5b1d7a92b) trust soltanto nella singola invocazione e checkout fisico verificato con GITHUB_WORKSPACE/GITHUB_SHA, non wildcard. [Run 52808259984](https://github.com/ulustario/Kodi-WiiU/actions/runs/52808259984) in corso. RPX non ancora confermato.
+- Nuovo requisito utente: **Cemu in GitHub Actions e cache**, pacchetto ufficiale fissato per release/checksum e cache separata minimale, display virtuale e Mesa software quando compatibile, test RPX homebrew senza firmware/asset distribuiti. Conservare log/immagini utili e marcare solo marker reali; nessun PASS su timeout o API non implementata. Cemu non dimostra prestazioni Wii U o touch fisico, H.264 hardware e TLS necessitano prove dedicate. In studio.
