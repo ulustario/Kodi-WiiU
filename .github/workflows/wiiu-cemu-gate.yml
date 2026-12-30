@@ -86,7 +86,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick \
             mesa-vulkan-drivers vulkan-tools mesa-utils libgl1-mesa-dri libgl1 libegl1 \
+            libopengl0 libglu1-mesa libwayland-egl1 libbluetooth3 \
             libgtk-3-0t64 libasound2t64 libpulse0 pulseaudio pulseaudio-utils
+          # Il pacchetto ufficiale Cemu 2.6 richiede anche il loader GLVND.
+          ldconfig -p | grep -F 'libOpenGL.so.0' | tee artifacts/cemu/opengl-loader.txt
       - name: Run pinned RPX on Cemu, receive guest evidence
         shell: bash
         run: |
