@@ -15,6 +15,7 @@ Progetto indipendente di ricerca per un port nativo di Kodi su Nintendo Wii U (P
 - [Stato, prerequisiti e prossimi passi](PROGRESS.md)
 - [Ricerca architetturale e sorgenti di riferimento](docs/ARCHITECTURE_RESEARCH.md)
 - [Toolchain riproducibile e primo gate nativo](docs/BUILD_AND_FIRST_GATE.md)
+- [Precedenti Wii U e PowerPC, analisi sorgente e limiti](docs/PORT_PRECEDENTS.md)
 
 Base candidata: Kodi 21.3 Omega, con API Python moderne. I port storici XBMC4Xbox, XBMC-360 e i player Wii U sono riferimenti: non costituiscono una base direttamente compilabile.
 
