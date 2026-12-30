@@ -7,7 +7,7 @@
 | Progetto | Revisione verificata | Ruolo |
 |---|---|---|
 | [Kodi 21.3 Omega](https://github.com/xbmc/xbmc/tree/a3a448d26b8d560a65655dab2cd122994dc4e146) | a3a448d26b8d560a65655dab2cd122994dc4e146 | Ultima release stabile restituita da API GitHub, non 22 pre-release; FFmpeg 6.0.1 e CPython 3.11.7 nei file tools/depends. |
-| [WUT](https://github.com/devkitPro/wut/tree/be7e2827328d828e962bab75907a9bf2c5634750) | be7e2827328d828e962bab75907a9bf2c5634750 | Header/API native Wii U, RPX/RPL, ProcUI, GX2, AX, VPAD/KPAD. È pin di ricerca, non requisito di usare master al posto dei pacchetti stabili. |
+| [WUT](https://github.com/devkitPro/wut/tree/0e216c360a305f2fa9ff7eca948132204bfc13ae) | 0e216c360a305f2fa9ff7eca948132204bfc13ae | Header/API native Wii U, RPX/RPL, ProcUI, GX2, AX, VPAD/KPAD. Release stabile v1.9.2, preferita al primo snapshot di ricerca del ramo master (be7e282, versione 1.7). |
 | [wiiu-examples](https://github.com/devkitPro/wiiu-examples/tree/011d95b67c6ed87ccff8b62d5e55ae4eaea1c7a5) | 011d95b67c6ed87ccff8b62d5e55ae4eaea1c7a5 | Template CMake di applicazione, RPX/WUHB, WHBProc, GX2. |
 | [FFmpeg-wiiu](https://github.com/GaryOderNichts/FFmpeg-wiiu/tree/24997bdb3e5a3bc666f05e1497b0c102390f9ae0) | 24997bdb3e5a3bc666f05e1497b0c102390f9ae0 | Riferimento tecnico H264 hardware via h264.rpl, API FFmpeg del 2020. |
 | [CaféMP](https://github.com/whateveritwas/cafemp/tree/8ccb08a2b15801a6ffc04d5d8b176d9273df5823) | 8ccb08a2b15801a6ffc04d5d8b176d9273df5823 | Player nativo: decoder H264 Wii U, texture NV12/YUV, SDL2, input, gestione storage e UI. Non clonare o riprodurre musica/asset. |
@@ -15,7 +15,7 @@
 | [InputStream Adaptive Omega](https://github.com/xbmc/inputstream.adaptive/tree/23408503aa0330e5b731977f451bbacf32992e4f) | 23408503aa0330e5b731977f451bbacf32992e4f | Add-on binario nativo per HLS/DASH; ramo compatibile Omega, ABI/loader da verificare. |
 | [Stream4Me](https://github.com/Stream4me/addon/tree/a0770ebd7aadfae6f22a8c1d0ccadc52667023e5) | a0770ebd7aadfae6f22a8c1d0ccadc52667023e5 | Add-on 1.7.8, codice GPLv3; verifica API e dipendenze su risorse lecite, nessun accesso a servizi non autorizzati. |
 
-I pin sono riferimenti sorgente immutabili osservati via API GitHub. Registrare anche versione reale pacchetti devkitPPC/WUT, GCC, SDK e hash immagine container al primo build autorizzato; non dichiarare un toolchain pin che non abbiamo ancora installato.
+I pin sono riferimenti sorgente immutabili osservati via API GitHub. WUT v1.9.2 è allineata alla ricetta stabile (la revisione iniziale be7e282 apparteneva a 1.7); include correzioni threading delle release 1.9.x, da verificare su target con test pthread/C11/std::thread. Registrare anche versione reale pacchetti devkitPPC/WUT, GCC, SDK e hash immagine container al primo build autorizzato; non dichiarare un toolchain pin che non abbiamo ancora installato.
 
 ## Architettura raccomandata
 
