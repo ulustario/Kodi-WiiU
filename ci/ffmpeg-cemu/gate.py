@@ -4,7 +4,12 @@ import argparse
 import json
 from pathlib import Path
 import tempfile
-import gate
+import importlib.util
+# Carica il launcher condiviso dal percorso verificato del repository.
+spec=importlib.util.spec_from_file_location("gate0_launcher",
+    Path(__file__).resolve().parents[1]/"cemu"/"gate.py")
+gate=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
 
 PREFIX = "KODI_WIIU_FF6_"
 EXIT = "The title terminated the process by calling coreinit.exit(0)"

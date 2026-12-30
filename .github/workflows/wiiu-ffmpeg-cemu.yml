@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/wiiu-ffmpeg-cemu.yml'
-      - 'ci/cemu/ffmpeg_gate.py'
+      - 'ci/ffmpeg-cemu/gate.py'
 permissions:
   contents: read
   actions: read
@@ -33,7 +33,7 @@ jobs:
           # Il contesto runner esiste solo dentro gli step, non in jobs.<id>.env.
           printf 'CEMU_FILE=%s/cemu-cache/Cemu-2.6-x86_64.AppImage\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
           mkdir -p artifacts/ffmpeg-cemu
-          python3 -B ci/cemu/ffmpeg_gate.py --self-test
+          python3 -B ci/ffmpeg-cemu/gate.py --self-test
       - name: Restore only the pinned official emulator package
         id: cemu_cache
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           printf 'build_run=%s\nsource=%s\nrpx_sha256=%s\n' "$BUILD_RUN" "$EXPECTED_SOURCE" "$EXPECTED_RPX_SHA" > artifacts/ffmpeg-cemu/input-proof.txt
           xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
-            python3 -B ci/cemu/ffmpeg_gate.py --cemu "$CEMU_FILE" \
+            python3 -B ci/ffmpeg-cemu/gate.py --cemu "$CEMU_FILE" \
             --artifact "$RUNNER_TEMP/wiiu-ffmpeg-input" --source "$EXPECTED_SOURCE" \
             --rpx-sha "$EXPECTED_RPX_SHA" --output artifacts/ffmpeg-cemu
       - name: Upload emulator logs and actual screenshots even on failure
