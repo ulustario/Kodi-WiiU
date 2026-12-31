@@ -88,7 +88,13 @@ mapfile -t output_files < "$work/native/gate-files.txt"
 [[ "${#output_files[@]}" == 2 && -f "${output_files[0]}" && -f "${output_files[1]}" ]]
 cp "${output_files[1]}" "$out/kodi-wiiu-xbt-unpack-gate.rpx"
 "${tool}nm" -C "${output_files[0]}" > "$out/linked-symbols.txt"
-for symbol in 'CTextureBundleXBT::UnpackFrame' 'CXBTFReader::Load' 'CServiceBroker::CreateLogging()' 'CLog::GetLogger' 'lzo1x_decompress_safe' '__lzo_init_v2'; do
+# Il metodo usa il template Log e GetInstance, non GetLogger; --gc-sections
+# elimina le funzioni non invocate. Verifica entrambi gli overload reali.
+for symbol in 'CTextureBundleXBT::UnpackFrame' 'CXBTFReader::Load' \
+ 'CServiceBroker::CreateLogging()' 'CServiceBroker::DestroyLogging()' \
+ 'CLog::GetInstance()' 'CLog::Log<>' 'CLog::Log<unsigned long long, unsigned long long>' \
+ 'CLog::FormatLineBreaks' 'IPlatformLog::CreatePlatformLog()' 'WiiUConsoleSink::sink_it_' \
+ 'lzo1x_decompress_safe' '__lzo_init_v2'; do
  grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null
 done
 printf '%s\n' "https://github.com/xbmc/xbmc/tree/$pin" "https://github.com/ulustario/Kodi-WiiU/tree/$head" > "$out/source-pins.txt"

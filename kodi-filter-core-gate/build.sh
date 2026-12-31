@@ -46,10 +46,10 @@ cp "$work/gate/kodi-filter-core-gate.map" "$out/"
 printf '%s\n' "$head" > "$out/source-commit.txt"
 "${DEVKITPPC}/bin/powerpc-eabi-nm" -C "${output_files[0]}" > "$out/linked-symbols.txt"
 for symbol in 'CDVDVideoCodecFFmpeg::FilterOpen(' 'CDVDVideoCodecFFmpeg::FilterProcess(' 'CDVDVideoCodecFFmpeg::FilterClose()' \
-    'CProcessInfo::SetVideoDeintMethod(' 'CProcessInfo::GetVideoDeintMethod()' \
-    'CDataCacheCore::SetVideoDeintMethod(' 'CDataCacheCore::GetVideoDeintMethod()' \
+    'CProcessInfo::SetVideoDeintMethod(' 'CProcessInfo::GetVideoDeintMethod[abi:cxx11]()' \
+    'CDataCacheCore::SetVideoDeintMethod(' 'CDataCacheCore::GetVideoDeintMethod[abi:cxx11]()' \
     'CServiceBroker::CreateLogging()' 'avfilter_graph_parse_ptr' 'av_buffersrc_add_frame' 'av_buffersink_get_frame'; do
-    grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null
+    grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null || { echo "Simbolo target mancante: $symbol" >&2; exit 1; }
 done
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     if grep -Fxq 'cache_eligible=true' "$work/filter-output.txt"; then
