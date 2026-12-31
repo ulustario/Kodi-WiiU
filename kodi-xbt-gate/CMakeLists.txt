@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.13)
+project(kodi_wiiu_xbt_gate LANGUAGES C CXX)
+if(NOT CAFEOS OR NOT CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "Usare WiiU.cmake ufficiale")
+endif()
+if(NOT DEFINED KODI_STAGE)
+    message(FATAL_ERROR "Manca KODI_STAGE")
+endif()
+add_executable(kodi-wiiu-xbt-gate
+    source/main.cpp source/reader_probe.cpp
+    "${KODI_STAGE}/guilib/XBTF.cpp" "${KODI_STAGE}/guilib/XBTFReader.cpp")
+target_compile_features(kodi-wiiu-xbt-gate PRIVATE cxx_std_17)
+target_compile_definitions(kodi-wiiu-xbt-gate PRIVATE TARGET_POSIX WORDS_BIGENDIAN)
+target_compile_options(kodi-wiiu-xbt-gate PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+target_include_directories(kodi-wiiu-xbt-gate PRIVATE "${KODI_STAGE}" "${CMAKE_CURRENT_SOURCE_DIR}/source")
+target_link_libraries(kodi-wiiu-xbt-gate PRIVATE wut)
+target_link_options(kodi-wiiu-xbt-gate PRIVATE "-Wl,--gc-sections,-Map,${CMAKE_BINARY_DIR}/kodi-xbt-gate.map")
+wut_create_rpx(kodi-wiiu-xbt-gate)
+get_target_property(gate_rpx kodi-wiiu-xbt-gate WUT_RPL)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/gate-files.txt"
+    CONTENT "$<TARGET_FILE:kodi-wiiu-xbt-gate>\n${gate_rpx}\n")
