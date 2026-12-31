@@ -46,8 +46,10 @@ def stage(data, prior_header, prior_body):
 extern "C" {
 #include <libavfilter/avfilter.h>
 }
-// Estensione del gate; non classe codec, settings o GetPicture completi.
-'''+needle)
+// Estensione del gate; la base contiene solo l'enum VCReturn originale.
+// Non e' la gerarchia codec, settings o GetPicture completa.
+class CDVDVideoCodecFFmpeg : public CDVDVideoCodec
+''')
     fields=exact(h,67,67,b"std::string m_filters;",b"std::string m_filters;")
     fields+=exact(h,69,71,b"AVFilterGraph* m_pFilterGraph = nullptr;",b"AVFilterContext* m_pFilterOut = nullptr;;")
     fields+=exact(h,74,74,b"bool m_eof = false;",b"bool m_eof = false;")
