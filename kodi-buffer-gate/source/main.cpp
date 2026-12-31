@@ -96,16 +96,20 @@ int sink(void *opaque,AVFrame *frame,unsigned index)
     // In questo gate isolato verifichiamo il valore sorgente e lo conserviamo
     // separatamente: non pretendiamo di compilare VideoPicture completo.
     int64_t pts=frame->pts;
+    OSReport("KODI_BUFFER_TRACE sink_get hw=%u index=%u\n",(unsigned)s.hw,index);
     auto *b=static_cast<CVideoBufferFFmpeg*>(s.pool->Get());
+    OSReport("KODI_BUFFER_TRACE sink_get_done hw=%u index=%u\n",(unsigned)s.hw,index);
     if(!b)return AVERROR(ENOMEM);
     const int id=b->GetId();
     if(index && id==s.first_id) {b->Release();return AVERROR_INVALIDDATA;}
     b->SetRef(frame); // esatto metodo originale av_frame_move_ref
+    OSReport("KODI_BUFFER_TRACE sink_move_done hw=%u index=%u\n",(unsigned)s.hw,index);
     uint32_t crc[3];
     if(frame->buf[0] || frame->data[0] || frame->opaque_ref ||
        !check_buffer(b,index,s.hw,crc)) {
         b->Release();return AVERROR_INVALIDDATA;
     }
+    OSReport("KODI_BUFFER_TRACE sink_copy_done hw=%u index=%u\n",(unsigned)s.hw,index);
     if(!index) {
         s.first_id=id;s.held_pts=pts;
         b->Acquire(); // riferimento del renderer, come CLinuxRendererGL
@@ -116,6 +120,7 @@ int sink(void *opaque,AVFrame *frame,unsigned index)
     }
     // Rilascia riferimento decoder; solo quello renderer del primo resta.
     b->Release();
+    OSReport("KODI_BUFFER_TRACE sink_release_done hw=%u index=%u\n",(unsigned)s.hw,index);
     if(!check_buffer(s.held,0,s.hw))return AVERROR_INVALIDDATA;
     ++s.moved;
     OSReport("KODI_WIIU_KODIBUF_FRAME hw=%u index=%u id=%d pts=%lld crc=%08x/%08x/%08x moved=1\n",
@@ -127,6 +132,7 @@ int sink(void *opaque,AVFrame *frame,unsigned index)
 // Nessuno stub di lock, nessuna forzatura dello scheduler.
 bool lock_gate()
 {
+    OSReport("KODI_BUFFER_TRACE lock_gate_enter\n");
     CCriticalSection lock;
     std::atomic<int> stage{0};
     lock.lock();
@@ -160,9 +166,13 @@ bool pool_gate(bool hw)
 {
     State s;
     s.hw=hw;
+    OSReport("KODI_BUFFER_TRACE pool_create hw=%u\n",(unsigned)hw);
     s.pool=std::make_shared<CVideoBufferPoolFFmpeg>();
+    OSReport("KODI_BUFFER_TRACE pool_created hw=%u\n",(unsigned)hw);
     std::weak_ptr<IVideoBufferPool> weak=s.pool;
+    OSReport("KODI_BUFFER_TRACE bridge_enter hw=%u\n",(unsigned)hw);
     bool ok=KodiDecodeToPool(hw,sink,&s)==0;
+    OSReport("KODI_BUFFER_TRACE bridge_done hw=%u ok=%u\n",(unsigned)hw,(unsigned)ok);
     // C bridge ha realmente liberato AVCodecContext, AVFormatContext e AVIO.
     ok=ok&&s.moved==FIXTURE_FRAMES&&s.reuse==FIXTURE_FRAMES-2&&s.held_pts==0&&
        check_buffer(s.held,0,hw);
@@ -178,7 +188,9 @@ bool pool_gate(bool hw)
     bool live=!weak.expired();
     if(!live)return false; // non toccare un puntatore eventualmente distrutto
     std::atomic<bool> workerOk{false};
+    OSReport("KODI_BUFFER_TRACE renderer_create hw=%u\n",(unsigned)hw);
     std::thread renderer([&]{
+        OSReport("KODI_BUFFER_TRACE renderer_enter hw=%u\n",(unsigned)hw);
         workerOk.store(check_buffer(s.held,0,hw));
         s.held->Release(); // ultimo riferimento, può distruggere il pool
     });
@@ -196,6 +208,7 @@ int main()
 {
     WHBProcInit();
     bool ok=lock_gate();
+    OSReport("KODI_BUFFER_TRACE lock_gate_return ok=%u\n",(unsigned)ok);
     if(ok)ok=pool_gate(true);
     if(ok)ok=pool_gate(false);
     OSReport("KODI_WIIU_KODIBUF_%s rc=%d (original Kodi buffer methods, not full player)\n",
