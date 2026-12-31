@@ -11,7 +11,7 @@ spec=importlib.util.spec_from_file_location("gate0_launcher",
 gate=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
-RPX_BYTES = 1369469
+RPX_BYTES = 1370541
 PREFIX = "KODI_WIIU_KODIBUF_"
 DECODE = "KODI_WIIU_BUFFER_DECODE"
 EXIT = "The title terminated the process by calling coreinit.exit(0)"
