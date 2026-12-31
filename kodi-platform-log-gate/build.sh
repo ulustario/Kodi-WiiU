@@ -47,7 +47,7 @@ identity="$work/identity.txt"
     printf 'spdlog_options=FMT_EXTERNAL=ON DISABLE_DEFAULT_LOGGER=ON NO_TLS=ON static\n'
     "${tool}g++" --version
     dkp-pacman -Q devkitPPC wut wut-tools wiiu-cmake devkitppc-newlib
-    sha256sum "$root/build.sh" "${tool}gcc" "${tool}g++" "${tool}ar" "${tool}ld" \
+    sha256sum "$root/build.sh" "$root/patch_spdlog.py" "${tool}gcc" "${tool}g++" "${tool}ar" "${tool}ld" \
         "$DEVKITPRO/cmake/WiiU.cmake" "$DEVKITPRO/wut/share/wut.specs" "$DEVKITPRO/wut/share/wut.ld"
 } > "$identity"
 cp "$identity" "$out/log-deps-identity.txt"
@@ -56,8 +56,10 @@ validate_prefix() {
     [[ -s "$prefix/lib/libfmt.a" && -s "$prefix/lib/libspdlog.a" &&
         -s "$prefix/include/fmt/format.h" && -s "$prefix/include/spdlog/spdlog.h" &&
         -s "$prefix/lib/cmake/fmt/fmt-config.cmake" && -s "$prefix/lib/cmake/spdlog/spdlogConfig.cmake" &&
-        -s "$prefix/metadata/installed.sha256" ]] || return 1
+        -s "$prefix/metadata/installed.sha256" && -s "$prefix/metadata/spdlog-patch-proof.txt" ]] || return 1
     cmp -s "$identity" "$prefix/metadata/identity.txt" || return 1
+    grep -Fxq "source_blob=c3bf691ca2e55102546776b4fd37bd6b63ed212f" "$prefix/metadata/spdlog-patch-proof.txt" || return 1
+    grep -Fxq "patched_blob=24c215f28ddb3d815becca382d047822572aa1d0" "$prefix/metadata/spdlog-patch-proof.txt" || return 1
     (cd "$prefix" && find . -type f ! -path './metadata/installed.sha256' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$work/actual-installed.sha256" || return 1
     cmp -s "$work/actual-installed.sha256" "$prefix/metadata/installed.sha256" || return 1
     "${tool}readelf" -h "$prefix/lib/libfmt.a" "$prefix/lib/libspdlog.a" > "$out/target-archive-headers.txt" || return 1
@@ -84,6 +86,7 @@ else
     printf '%s  %s\n' "$spdlog_sha" "$tmp/spdlog.tar.gz" | sha512sum -c -
     tar -xzf "$tmp/fmt.tar.gz" --strip-components=1 -C "$tmp/fmt"
     tar -xzf "$tmp/spdlog.tar.gz" --strip-components=1 -C "$tmp/spdlog"
+    python3 -B "$root/patch_spdlog.py" "$tmp/spdlog" | tee "$out/spdlog-patch-proof.txt"
     common=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=17
         -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib
         -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake"
@@ -101,6 +104,7 @@ else
     cmake --install "$tmp/spdlog-build"
     mkdir -p "$prefix/metadata"
     cp "$identity" "$prefix/metadata/identity.txt"
+    cp "$out/spdlog-patch-proof.txt" "$prefix/metadata/"
     cp "$tmp/fmt/LICENSE.rst" "$prefix/metadata/fmt-LICENSE.rst"
     cp "$tmp/spdlog/LICENSE" "$prefix/metadata/spdlog-LICENSE"
     (cd "$prefix" && find . -type f ! -path './metadata/installed.sha256' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$prefix/metadata/installed.sha256"
@@ -108,7 +112,7 @@ else
     echo KODI_WIIU_PLATFORM_LOG_LIBRARY_BUILD_VALID
 fi
 validate_prefix
-cp "$prefix/metadata/"{installed.sha256,fmt-LICENSE.rst,spdlog-LICENSE} "$out/"
+cp "$prefix/metadata/"{installed.sha256,fmt-LICENSE.rst,spdlog-LICENSE,spdlog-patch-proof.txt} "$out/"
 cmake -S "$root" -B "$work/gate" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DLOG_PREFIX="$prefix" -DKODI_SOURCE="$src" -Dfmt_DIR="$prefix/lib/cmake/fmt" \
     -Dspdlog_DIR="$prefix/lib/cmake/spdlog" -DCMAKE_PREFIX_PATH="$prefix" \
