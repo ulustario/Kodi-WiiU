@@ -1,0 +1,36 @@
+name: Wii U native H264 OS API gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'h264-gate/**'
+      - '.github/workflows/wiiu-h264-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      H264_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build native RPX and WUHB (no emulator)
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/h264-gate
+          bash h264-gate/build.sh build/h264-gate artifacts/h264-gate 2>&1 | tee artifacts/h264-gate/build.log
+      - name: Publish H264 probe build and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-h264-gate
+          path: artifacts/h264-gate/
+          if-no-files-found: warn
+          retention-days: 7
