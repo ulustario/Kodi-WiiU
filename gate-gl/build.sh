@@ -64,6 +64,17 @@ cmake -S "$root" -B "$build" -G Ninja \
   -fsyntax-only "$build/gui-batch-source/guilib/TextureManager.cpp" "$build/gui-batch-source/guilib/GUITexture.cpp" \
   "$build/gui-batch-source/guilib/GUITextureGL.cpp" "$build/gui-batch-source/windowing/GraphicContext.cpp" \
   "$root/source/gui_batch_probe.cpp" "$root/source/gui_render_probe.cpp"
+# Il compilatore host esercita lo stesso ramo C originale selezionato dal target WUT.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -D__WIIU__ \
+  -I"$build/gui-batch-source" "$root/tests/mathutils_wiiu_host.cpp" -o "$build/mathutils-wiiu-host-test"
+"$build/mathutils-wiiu-host-test"
+# Prova indipendente dal compilatore host: stesse opzioni PPC di WUT.
+printf '%s\n' '#include "utils/MathUtils.h"' | \
+  "$DEVKITPPC/bin/powerpc-eabi-g++" -mcpu=750 -meabi -mhard-float -D__WIIU__ \
+  -I"$build/gui-batch-source" -dM -E -x c++ - | \
+  grep -E '^#define (DISABLE_MATHUTILS_ASM_ROUND_INT|__WIIU__|__PPC__|__PPC|__powerpc__|__ppc__)([[:space:]]|$)' | \
+  tee "$build/mathutils-ppc-preprocessor.txt"
+grep -Eq '^#define DISABLE_MATHUTILS_ASM_ROUND_INT([[:space:]]|$)' "$build/mathutils-ppc-preprocessor.txt"
 python3 -B "$root/tests/gui_render_oracle.py"
 cmake --build "$build"
 # Il risultato statico viene preparato per la cache solo dopo la build nativa riuscita.

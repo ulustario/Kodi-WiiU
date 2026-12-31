@@ -38,6 +38,10 @@ def adapt(path,raw):
     if path=="xbmc/guilib/GUITexture.cpp":
         data=excerpt(raw,path,'#include "guilib/GUITexture.h"\n#include "texture_platform.hpp"\n#include "utils/MathUtils.h"\n#include <stdexcept>',((19,129),(166,304),(379,472),(553,565),(576,677),(702,714)))
         return edit(data,"CServiceBroker::GetWinSystem()->GetGfxContext()","kodi_texture_platform::Context()",17)
+    if path=="xbmc/utils/MathUtils.h":
+        # devkitPPC/WUT definisce __WIIU__: selezionare il ramo C originale,
+        # anche quando GCC non espone gli alias PowerPC attesi da Kodi.
+        return edit(raw,"#if defined(__aarch64__) ||", "#if defined(__WIIU__) || defined(__aarch64__) ||")
     if path=="xbmc/windowing/GraphicContext.cpp":
         data=excerpt(raw,path,'#include "texture_platform.hpp"',((783,788),))
         return edit(data,"GetResInfo().fPixelRatio","kodi_texture_platform::RenderResolution(*this).fPixelRatio")
