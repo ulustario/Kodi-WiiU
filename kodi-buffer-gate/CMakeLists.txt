@@ -16,7 +16,7 @@ endforeach()
 add_executable(kodi-wiiu-buffer-gate
     source/main.cpp source/decode_bridge.c
     "${KODI_STAGE}/kodi_original_buffer.cpp"
-    "${KODI_SOURCE}/xbmc/platform/posix/threads/RecursiveMutex.cpp")
+    "${KODI_STAGE}/kodi_recursive_mutex.cpp")
 target_compile_features(kodi-wiiu-buffer-gate PRIVATE c_std_11 cxx_std_17)
 target_compile_definitions(kodi-wiiu-buffer-gate PRIVATE TARGET_POSIX)
 # I metodi originali illustrano anche parametri virtuali volutamente inutilizzati.
@@ -24,6 +24,7 @@ target_compile_options(kodi-wiiu-buffer-gate PRIVATE -Wall -Wextra -Werror -Wno-
 target_include_directories(kodi-wiiu-buffer-gate SYSTEM PRIVATE "${FFMPEG_PREFIX}/include")
 target_include_directories(kodi-wiiu-buffer-gate PRIVATE
     "${KODI_SOURCE}/xbmc" "${KODI_STAGE}"
+    "${KODI_SOURCE}/xbmc/platform/posix/threads"
     "${CMAKE_CURRENT_SOURCE_DIR}/../ffmpeg-gate/source"
     "${CMAKE_CURRENT_SOURCE_DIR}/../h264-gate/source"
     "${CMAKE_CURRENT_SOURCE_DIR}/../ffcodec-avcc-gate/source"
