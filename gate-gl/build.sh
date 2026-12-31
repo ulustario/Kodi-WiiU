@@ -41,4 +41,10 @@ cmake -S "$root" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
   -DKODI_ROOT="$kodi" -DGX2GL_ROOT="$gx" -DGX2GL_CAFEGLSL_ROOT="$cafe"
+# Gate host dello stesso TU staged, nessun emulatore o stub servizi.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror \
+  -DHAS_GL -DTARGET_WIIU -I"$build/matrix-source" -I"$gx/include" \
+  "$build/matrix-source/rendering/MatrixGL.cpp" "$root/tests/matrix_host.cpp" \
+  -o "$build/matrix-host-test"
+"$build/matrix-host-test"
 cmake --build "$build"
