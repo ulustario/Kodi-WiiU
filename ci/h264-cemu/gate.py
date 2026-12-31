@@ -11,7 +11,7 @@ spec=importlib.util.spec_from_file_location("gate0_launcher",
 gate=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
-RPX_BYTES = 65144
+RPX_BYTES = 65494
 PREFIX = "KODI_WIIU_H264_"
 EXIT = "The title terminated the process by calling coreinit.exit(0)"
 ORACLE = (
@@ -26,7 +26,8 @@ ORACLE = (
 )
 PASS = PREFIX + "PASS rc=0 (OS API only, not ASIC proof)"
 FAIL = PREFIX + "FAIL rc=1 (OS API only, not ASIC proof)"
-EXPECTED = [PREFIX+"ABI ppc32 big_endian width=96 height=48 work=406599"]
+EXPECTED = [PREFIX+"SPS offset=6 length=25",
+            PREFIX+"ABI ppc32 big_endian width=96 height=48 work=406599"]
 for cycle in range(2):
     EXPECTED.extend(PREFIX+f"FRAME cycle={cycle} index={i} pts={i*3600} pitch=256 crc={crc}"
                     for i, crc in enumerate(ORACLE))
@@ -93,7 +94,7 @@ def self_test():
     assert classify(log(EXPECTED+EXPECTED[-1:]))["status"]=="GUEST_FAIL_OR_AMBIGUOUS"
     for i in range(len(EXPECTED)):
         assert classify(log(EXPECTED[:i]+EXPECTED[i+1:]))["status"]!="GUEST_CORE_PASS"
-    bad=list(EXPECTED);bad[1]=bad[1].replace(ORACLE[0],"0/0/0")
+    bad=list(EXPECTED);bad[2]=bad[2].replace(ORACLE[0],"0/0/0")
     assert classify(log(bad))["status"]=="GUEST_ORACLE_MISMATCH"
     assert classify("\n".join(EXPECTED)+"\n"+EXIT)["status"]=="NO_GUEST_TERMINAL"
     assert classify(EXIT+"\n"+log(EXPECTED,""))["status"]=="GUEST_EXIT_MISMATCH"
