@@ -1,0 +1,80 @@
+name: Wii U original Kodi VideoBuffer on verified experimental Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-kodi-buffer-patched-cemu.yml'
+      - 'ci/kodi-buffer-patched/**'
+      - 'ci/cemu-verified-runtime/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  buffer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: jit
+            seconds: 180
+          - mode: interp
+            seconds: 600
+    env:
+      PROBE_RUN: '52970184854'
+      PROBE_SHA: '65b843537e458d2c490b1358cc0a4e088ce6e811'
+      CEMU_SHA: '0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8'
+      MANIFEST_SHA: '4251bc0743846a40ee7d61900ee8ca5d25650bb3ed1075704e77ea4a6372e620'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed immutable experimental probe and original oracle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROBE_RUN" | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["PROBE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROBE_RUN/jobs" | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert all(a.get(k)=="success" for k in ("build","emulator (jit)","emulator (interp)"))'
+          python3 -B ci/kodi-buffer-patched/test.py
+      - name: Reuse the exact successful Cemu experimental package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-experiment-package
+          path: ${{ runner.temp }}/cemu-patched
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROBE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse the exact stock VideoBuffer RPX (no native rebuild)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-buffer-gate
+          path: ${{ runner.temp }}/buffer-input
+          repository: ${{ github.repository }}
+          run-id: '52960391600'
+          github-token: ${{ github.token }}
+      - name: Install same experimental runtime ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify package and linked libraries
+        run: |
+          python3 -B ci/cemu-patched/verify_package.py "$RUNNER_TEMP/cemu-patched"
+          chmod 755 "$RUNNER_TEMP/cemu-patched/Cemu"
+          ldd "$RUNNER_TEMP/cemu-patched/Cemu" | tee /tmp/cemu-patched-buffer-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-patched-buffer-ldd.txt
+      - name: Observe original VideoBuffer 24 markers and actual exit, exact mode
+        run: |
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/kodi-buffer-patched/run.py --package "$RUNNER_TEMP/cemu-patched" \
+            --artifact "$RUNNER_TEMP/buffer-input" --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA" \
+            --mode "${{ matrix.mode }}" --seconds "${{ matrix.seconds }}" --output artifacts/cemu-patched-buffer
+      - name: Upload diagnostics on success and failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-patched-buffer-${{ matrix.mode }}
+          path: artifacts/cemu-patched-buffer/
+          if-no-files-found: warn
+          retention-days: 7
