@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.13)
+project(kodi_wiiu_ffcodec_mp4_gate LANGUAGES C)
+if(NOT CAFEOS OR NOT CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "Usare WiiU.cmake di devkitPro")
+endif()
+if(NOT DEFINED FFMPEG_PREFIX)
+    message(FATAL_ERROR "FFMPEG_PREFIX target obbligatorio")
+endif()
+foreach(lib avformat avcodec avutil)
+    if(NOT EXISTS "${FFMPEG_PREFIX}/lib/lib${lib}.a")
+        message(FATAL_ERROR "Manca lib${lib}.a target")
+    endif()
+endforeach()
+add_executable(kodi-wiiu-ffcodec-mp4-gate source/main.c)
+target_compile_features(kodi-wiiu-ffcodec-mp4-gate PRIVATE c_std_11)
+target_compile_options(kodi-wiiu-ffcodec-mp4-gate PRIVATE -Wall -Wextra -Werror)
+target_include_directories(kodi-wiiu-ffcodec-mp4-gate SYSTEM PRIVATE "${FFMPEG_PREFIX}/include")
+target_include_directories(kodi-wiiu-ffcodec-mp4-gate PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../ffmpeg-gate/source" "${CMAKE_CURRENT_SOURCE_DIR}/../h264-gate/source" "${CMAKE_CURRENT_SOURCE_DIR}/../ffcodec-avcc-gate/source")
+target_link_libraries(kodi-wiiu-ffcodec-mp4-gate PRIVATE
+    "${FFMPEG_PREFIX}/lib/libavformat.a" "${FFMPEG_PREFIX}/lib/libavcodec.a" "${FFMPEG_PREFIX}/lib/libavutil.a" m wut)
+target_link_options(kodi-wiiu-ffcodec-mp4-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/ffcodec-mp4-gate.map")
+wut_create_rpx(kodi-wiiu-ffcodec-mp4-gate)
+wut_create_wuhb(kodi-wiiu-ffcodec-mp4-gate
+    NAME "Kodi Wii U MP4 Gate" SHORTNAME "MP4 Gate" AUTHOR "Kodi-WiiU contributors"
+    OUTPUT "${CMAKE_BINARY_DIR}/kodi-wiiu-ffcodec-mp4-gate.wuhb")
+get_target_property(gate_rpx kodi-wiiu-ffcodec-mp4-gate WUT_RPL)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/gate-files.txt"
+    CONTENT "$<TARGET_FILE:kodi-wiiu-ffcodec-mp4-gate>\n${gate_rpx}\n${CMAKE_BINARY_DIR}/kodi-wiiu-ffcodec-mp4-gate.wuhb\n")
