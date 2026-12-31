@@ -11,7 +11,7 @@ endforeach()
 find_package(fmt 9.1.0 EXACT CONFIG REQUIRED PATHS "${LOG_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(spdlog 1.10.0 EXACT CONFIG REQUIRED PATHS "${LOG_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 add_executable(kodi-wiiu-clog-gate source/main.cpp source/previous_platform.cpp
-    ../kodi-platform-log-gate/source/wiiu_platform_log.cpp
+    source/wiiu_platform_log_chunked.cpp
     "${KODI_STAGE}/kodi_clog_original.cpp")
 target_compile_features(kodi-wiiu-clog-gate PRIVATE cxx_std_17)
 # Il core Kodi/fmt 9 usa stringhe runtime in C++17; il default del GCC recente e' C++23.

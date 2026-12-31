@@ -62,6 +62,11 @@ bool clog_gate()
     const std::string payload(1200,'x');
     const std::string long_text="KODI_CLOG_NATIVE_LONG head="+payload+" tail=end";
     CLog::Log(LOGINFO,"KODI_CLOG_NATIVE_LONG head={} tail=end",payload);
+    std::string utf8;
+    for(unsigned i=0;i<151;++i)utf8+=u8"\u00e9\u20ac\U0001F3AE";
+    if(utf8.size()!=1359)return false;
+    const std::string utf8_text="KODI_CLOG_NATIVE_UTF8 head="+utf8+" tail=end";
+    CLog::Log(LOGINFO,"KODI_CLOG_NATIVE_UTF8 head={} tail=end",utf8);
     log.SetLogLevel(LOG_LEVEL_NORMAL);
     if(log.GetLogLevel()!=LOG_LEVEL_NORMAL||general->level()!=spdlog::level::info||
        log.IsLogLevelLogged(LOGDEBUG)||!log.IsLogLevelLogged(LOGINFO|LOGVIDEO))return false;
@@ -87,13 +92,14 @@ bool clog_gate()
         {spdlog::level::info,"KODI_CLOG_NATIVE_FORMAT fmt=42 hex=002a percent=100%"},
         {spdlog::level::warn,"KODI_CLOG_NATIVE_MULTI first\n"+std::string(51,' ')+"second"},
         {spdlog::level::info,long_text},
+        {spdlog::level::info,utf8_text},
         {spdlog::level::warn,"KODI_CLOG_NATIVE_NORMAL visible=1"},
         {spdlog::level::err,"KODI_CLOG_NATIVE_WORKER id=7"},
         {spdlog::level::info,"KODI_CLOG_NATIVE_NAMED value=11"},
     };
     std::string replacement="a\nb\n";
     if(observer->messages()!=expected||StringUtils::Replace(replacement,"\n","|")!=2||replacement!="a|b|")return false;
-    OSReport("KODI_WIIU_CLOG_ORACLE payloads=6 multiline_spaces=51 long_payload=1200 observer_full=1 string_replace=1 levels=1 invalid_level=1 component_suppressed=1 worker_joined=1\n");
+    OSReport("KODI_WIIU_CLOG_ORACLE payloads=7 multiline_spaces=51 long_payload=1200 utf8_payload_bytes=1359 observer_full=1 string_replace=1 levels=1 invalid_level=1 component_suppressed=1 worker_joined=1\n");
     std::weak_ptr<spdlog::logger> weak_general=general,weak_named=named;
     spdlog::drop(named->name());
     named.reset();general.reset();dist.reset();observer.reset();
