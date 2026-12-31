@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+repo="$(cd "$root/.." && pwd -P)"
+[[ $# == 3 ]]
+src="$(realpath "$1")"
+work="$(realpath -m "$2")"
+out="$(realpath -m "$3")"
+: "${DEVKITPRO:?}" "${DEVKITPPC:?}"
+head="$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)"
+[[ "$head" =~ ^[0-9a-f]{40}$ ]]
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    [[ "$head" == "${GITHUB_SHA:?}" && "$(realpath "${GITHUB_WORKSPACE:?}")" == "$repo" ]]
+fi
+pin=a3a448d26b8d560a65655dab2cd122994dc4e146
+[[ "$(git -c safe.directory="$src" -C "$src" rev-parse HEAD)" == "$pin" ]]
+mkdir -p "$work" "$out/content/xbt-fixtures"
+# Riuso il lettore e la diagnostica CLog originali gia' collaudati; il
+# sorgente e le dipendenze devono superare gli stessi verificatori.
+git -c safe.directory="$src" -C "$src" rev-parse HEAD >/dev/null
+# stage_xbt precedente invoca git senza opzione safe.directory: la
+# configurazione e' solo per questo processo e il checkout esatto.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$src"
+python3 -B "$repo/kodi-xbt-gate/stage_xbt.py" "$src" "$work/stage" "$out"
+python3 -B "$root/stage_unpack.py" "$src" "$work/stage" "$out"
+python3 -B "$repo/kodi-clog-gate/stage_clog.py" "$src" "$work/stage"
+cp "$work/stage/clog-source-proof.txt" "$out/"
+bash "$repo/kodi-platform-log-gate/build.sh" "$src" "$work/prior-work" "$work/prior-proof"
+cp "$work/prior-proof/"{log-deps-identity.txt,installed.sha256,fmt-LICENSE.rst,spdlog-LICENSE,spdlog-patch-proof.txt,target-archive-headers.txt,Kodi-LICENSE.md,Kodi-GPL-2.0-or-later,FMT-VERSION,SPDLOG-VERSION} "$out/"
+logprefix="$repo/build/kodi-platform-log-prefix"
+lzo_sha=c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072
+fmt_sha=a18442042722dd48e20714ec034a12fcc0576c9af7be5188586970e2edf47529825bdc99af366b1d5891630c8dbf6f63bfa9f012e77ab3d3ed80d1a118e3b2be
+spdlog_sha=e82ec0a0c813ed2f1c8a31a0f21dbb733d0a7bd8d05284feae3bd66040bc53ad47a93b26c3e389c7e5623cfdeba1854d690992c842748e072aab3e6e6ecc5666
+tmp="$(mktemp -d "$work/deps.XXXXXX")"
+curl --fail --location --retry 2 --proto '=https' --proto-redir '=https' https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz -o "$tmp/lzo.tar.gz"
+printf '%s  %s\n' "$lzo_sha" "$tmp/lzo.tar.gz" | sha256sum -c
+for dep in fmt spdlog; do mkdir "$tmp/$dep"; done
+curl --fail --location --retry 2 --proto '=https' --proto-redir '=https' https://mirrors.kodi.tv/build-deps/sources/fmt-9.1.0.tar.gz -o "$tmp/fmt.tar.gz"
+curl --fail --location --retry 2 --proto '=https' --proto-redir '=https' https://mirrors.kodi.tv/build-deps/sources/spdlog-1.10.0.tar.gz -o "$tmp/spdlog.tar.gz"
+printf '%s  %s\n' "$fmt_sha" "$tmp/fmt.tar.gz" "$spdlog_sha" "$tmp/spdlog.tar.gz" | sha512sum -c
+tar -xzf "$tmp/lzo.tar.gz" -C "$tmp"
+tar -xzf "$tmp/fmt.tar.gz" --strip-components=1 -C "$tmp/fmt"
+tar -xzf "$tmp/spdlog.tar.gz" --strip-components=1 -C "$tmp/spdlog"
+cp "$tmp/lzo-2.10/COPYING" "$out/LZO-COPYING"
+cp "$tmp/fmt/LICENSE.rst" "$out/host-fmt-LICENSE.rst"
+cp "$tmp/spdlog/LICENSE" "$out/host-spdlog-LICENSE"
+mkdir "$tmp/host" "$tmp/ppc"
+hostprefix="$tmp/host-install"; lzoprefix="$tmp/ppc-install"
+(cd "$tmp/host" && "$tmp/lzo-2.10/configure" --disable-shared --enable-static --disable-asm --prefix="$hostprefix" && make -j"$(nproc)" && make install)
+# LZO e' C portabile; configure, con build e host distinti, non prova
+# ad eseguire il binario PPC. Flag come dkp-toolchain-vars/wiiuvars.sh:
+# i link di configure usano il vero WUT, non uno stub.
+tool="$DEVKITPPC/bin/powerpc-eabi-"
+export PATH="$DEVKITPPC/bin:$PATH"
+(cd "$tmp/ppc" && CC="${tool}gcc" AR="${tool}gcc-ar" RANLIB="${tool}gcc-ranlib" \
+ CFLAGS="-O2 -mcpu=750 -meabi -mhard-float -ffunction-sections -fdata-sections" \
+ CPPFLAGS="-DESPRESSO -D__WIIU__ -D__WUT__ -I$DEVKITPRO/wut/include" \
+ LDFLAGS="-L$DEVKITPRO/wut/lib -specs=$DEVKITPRO/wut/share/wut.specs" LIBS="-lwut -lm" \
+ "$tmp/lzo-2.10/configure" --build="$(gcc -dumpmachine)" --host=powerpc-eabi \
+ --disable-shared --enable-static --disable-asm --prefix="$lzoprefix" && make -j"$(nproc)" && make install)
+"${tool}readelf" -h "$lzoprefix/lib/liblzo2.a" > "$out/lzo-archive-headers.txt"
+awk '/Class:/{n++;if($0 !~ /ELF32/)bad=1}/Data:/{if($0 !~ /big endian/)bad=1}/Machine:/{if($0 !~ /PowerPC/)bad=1}END{exit(n==0||bad)}' "$out/lzo-archive-headers.txt"
+printf 'lzo_source_sha256=%s\n' "$lzo_sha" > "$out/lzo-proof.txt"
+sha256sum "$lzoprefix/lib/liblzo2.a" >> "$out/lzo-proof.txt"
+"${tool}gcc" --version >> "$out/lzo-proof.txt"
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -I"$hostprefix/include" "$root/tests/compress.cpp" "$hostprefix/lib/liblzo2.a" -o "$work/compress"
+"$work/compress" "$work/stripes.lzo"
+printf 'dab43a9fdc3c74fc7b1bd2271e2059a8313bd858e17dd13e056792fd5da2fa9b  %s\n' "$work/stripes.lzo" | sha256sum -c
+python3 -B "$repo/kodi-xbt-gate/generate_fixtures.py" "$out/content/xbt-fixtures"
+python3 -B "$root/generate_fixtures.py" "$work/stripes.lzo" "$out/content/xbt-fixtures" > "$out/fixtures.sha256"
+(cd "$out/content/xbt-fixtures" && sha256sum -c "$out/fixtures.sha256")
+# Host fmt/spdlog esatti in configurazione header-only, vero sink stdout
+# e stessi corpi CLog e ServiceBroker, nessun servizio fittizio.
+g++ -std=c++17 -O2 -pthread -DFMT_HEADER_ONLY -DSPDLOG_FMT_EXTERNAL -DSPDLOG_DISABLE_DEFAULT_LOGGER -DSPDLOG_NO_TLS -DTARGET_POSIX \
+ -I"$work/stage" -I"$src/xbmc" -I"$tmp/fmt/include" -I"$tmp/spdlog/include" -I"$hostprefix/include" \
+ -I"$repo/kodi-xbt-gate/source" -I"$root/source" \
+ "$work/stage/guilib/XBTF.cpp" "$work/stage/guilib/XBTFReader.cpp" "$work/stage/guilib/TextureBundleXBT.cpp" \
+ "$repo/kodi-xbt-gate/source/reader_probe.cpp" "$root/source/unpack_probe.cpp" "$work/stage/kodi_clog_original.cpp" \
+ "$root/tests/host_sink.cpp" "$root/tests/host_main.cpp" "$hostprefix/lib/liblzo2.a" -o "$work/unpack-host"
+"$work/unpack-host" "$out/content/xbt-fixtures" | tee "$out/host.log"
+python3 -B "$root/tests/oracle.py" --self-test
+python3 -B "$root/tests/oracle.py" "$out/host.log"
+cmake -S "$root" -B "$work/native" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" -DCMAKE_BUILD_TYPE=Release \
+ -DKODI_STAGE="$work/stage" -DKODI_SOURCE="$src" -DLOG_PREFIX="$logprefix" -DLZO_PREFIX="$lzoprefix" \
+ -Dfmt_DIR="$logprefix/lib/cmake/fmt" -Dspdlog_DIR="$logprefix/lib/cmake/spdlog"
+cmake --build "$work/native" --parallel "$(nproc)"
+mapfile -t output_files < "$work/native/gate-files.txt"
+[[ "${#output_files[@]}" == 2 && -f "${output_files[0]}" && -f "${output_files[1]}" ]]
+cp "${output_files[1]}" "$out/kodi-wiiu-xbt-unpack-gate.rpx"
+"${tool}nm" -C "${output_files[0]}" > "$out/linked-symbols.txt"
+for symbol in 'CTextureBundleXBT::UnpackFrame' 'CXBTFReader::Load' 'CServiceBroker::CreateLogging()' 'CLog::GetLogger' 'lzo1x_decompress_safe' '__lzo_init_v2'; do
+ grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null
+done
+printf '%s\n' "https://github.com/xbmc/xbmc/tree/$pin" "https://github.com/ulustario/Kodi-WiiU/tree/$head" > "$out/source-pins.txt"
+printf '%s\n' "$head" > "$out/source-commit.txt"
+(cd "$out" && sha256sum kodi-wiiu-xbt-unpack-gate.rpx > SHA256SUMS)
+echo 'KODI_XBT_UNPACK_NATIVE_BUILD_PASS (guest non ancora verificato)'
