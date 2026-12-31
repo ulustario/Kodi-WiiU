@@ -28,6 +28,14 @@ jobs:
           path: sources/kodi
           sparse-checkout: |
             system/shaders/GL/1.5
+            xbmc/rendering/MatrixGL.cpp
+            xbmc/rendering/MatrixGL.h
+            xbmc/utils/TransformMatrix.h
+            xbmc/utils/ColorUtils.h
+            xbmc/utils/Map.h
+            xbmc/utils/GlobalsHandling.h
+            xbmc/ServiceBroker.h
+            xbmc/system_gl.h
             LICENSE.md
             LICENSES
           sparse-checkout-cone-mode: false
@@ -54,7 +62,7 @@ jobs:
           rm -f /etc/apt/sources.list.d/devkitpro.list
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git pkg-config ninja-build cmake python3-venv \
+            ca-certificates git pkg-config ninja-build cmake g++ python3-venv \
             python3-pip python3-setuptools python3-mako python3-yaml python3-packaging bison flex
           python3 -m venv --system-site-packages "$RUNNER_TEMP/cafe-meson"
           "$RUNNER_TEMP/cafe-meson/bin/python" -m pip install --no-cache-dir 'meson==1.7.2'
@@ -112,7 +120,11 @@ jobs:
           "$DEVKITPPC/bin/powerpc-eabi-readelf" -h -S "${output_files[0]}" > "$out/elf-readelf.txt"
           cp "${output_files[1]}" "$out/kodi-wiiu-gl-gate.rpx"
           cp "${output_files[2]}" "$out/kodi-wiiu-gl-gate.wuhb"
-          cp build/gl-gate/original-gui-shaders.sha256 "$out/"
+          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 "$out/"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_matrix.a > "$out/original-matrix-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CMatrixGL::|glMatrixProject|glMatrixModview' > "$out/linked-matrix-nm.txt"
+          grep -F 'CMatrixGL::MultMatrixf' "$out/linked-matrix-nm.txt"
+          grep -F 'CMatrixGL::Project' "$out/linked-matrix-nm.txt"
           (cd "$out" && sha256sum kodi-wiiu-gl-gate.rpx kodi-wiiu-gl-gate.wuhb > SHA256SUMS)
           du -sk sources/cafeglsl/build-cafe build/gl-gate | tee "$out/build-size-kib.txt"
           echo "KODI_WIIU_GL_BUILD_PASS (native execution not tested)"
