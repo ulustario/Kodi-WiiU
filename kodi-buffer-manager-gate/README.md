@@ -1,0 +1,6 @@
+# VideoBufferManager originale Kodi su Wii U
+Gate indipendente del ciclo di vita reale della memoria video. Sorgente Kodi a3a448d26b8d560a65655dab2cd122994dc4e146: tutti i metodi SysMem/Pool/Manager originali (VideoBuffer.cpp linee176–478) e le funzioni base copia/ref già verificate, con header originale intero. Il solo adattamento riguarda gli include del vero CLog core già verificato e il già testato guard del mutex POSIX Wii U; nessuna modifica algoritmica.
+
+Oracolo: I420 con stride/pixel/padding indipendenti, rifiuto formato non valido con diagnostica CLog reale, ownership multipla e riuso FIFO senza alias, ReleasePool differito e ricreazione, YUV420P10 byte-copy con offset esplicito, NV12 packed e pool separati, RegisterPool preferito, ReleasePools con riferimenti vivi/morti. Verifica delle weak_ptr reali e ultimo Return, senza accessi alla memoria dopo rilascio. Non prova ancora CProcessInfo accessor, libpostproc o GetPicture completi, né release simultanei/race non coperti.
+
+Build: bash kodi-buffer-manager-gate/build.sh <checkout Kodi esatto> <work> <out> nel container devkitPPC fissato dal workflow. Prefix già verificati FFmpeg e fmt/spdlog, cache solo installazioni. RPX da provare nei due modi del provider Cemu verificato, nessuna affermazione su hardware reale.
