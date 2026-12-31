@@ -1,7 +1,7 @@
 /* Riusa gli helper C esatti del gate MP4. Questo bridge diagnostico passa
  * al corpo originale GetPictureCommon AVCodecContext e AVFrame reali,
  * dopo rescaling packet a microsecondi come AddData Kodi. */
-#define main KodiPreviousMp4GateMain
+#define main KodiPicturePreviousMp4GateMain
 #include "../../ffcodec-mp4-gate/source/main.c"
 #undef main
 #include "picture_bridge.h"
