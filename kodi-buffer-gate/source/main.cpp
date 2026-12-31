@@ -1,0 +1,205 @@
+/* Test delle classi originali Kodi estratte senza alterare i metodi. */
+#include <coreinit/debug.h>
+#include <coreinit/thread.h>
+#include <coreinit/time.h>
+#include <whb/proc.h>
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <cerrno>
+extern "C" {
+#include <libavutil/error.h>
+}
+#include <memory>
+#include <thread>
+#include "decode_bridge.h"
+#include "kodi_original_pool.inc"
+#include "fixture_h264.h"
+
+static_assert(sizeof(void*)==4,"PPC32");
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
+#error "Wii U big endian"
+#endif
+namespace {
+constexpr int W=FIXTURE_WIDTH,H=FIXTURE_HEIGHT,DST_Y=W+16,DST_UV=W+12;
+constexpr uint8_t PAD=0xa5;
+uint32_t crc_plane(const uint8_t *p,int stride,int width,int height,int step)
+{
+    uint32_t crc=UINT32_C(0xffffffff);
+    for(int y=0;y<height;++y) {
+        for(int x=0;x<width;++x) {
+            crc^=p[x*step];
+            for(unsigned bit=0;bit<8;++bit)
+                crc=(crc>>1)^((crc&1)?UINT32_C(0xedb88320):0);
+        }
+        p+=stride;
+    }
+    return crc^UINT32_C(0xffffffff);
+}
+
+bool check_buffer(CVideoBuffer *b,unsigned index,bool hw,uint32_t *actual=nullptr)
+{
+    if(!b || index>=FIXTURE_FRAMES ||
+       b->GetFormat()!=(hw?AV_PIX_FMT_NV12:AV_PIX_FMT_YUV420P))return false;
+    YuvImage src{},dst{};
+    src.width=dst.width=W;
+    src.height=dst.height=H;
+    src.cshift_x=dst.cshift_x=1;
+    src.cshift_y=dst.cshift_y=1;
+    src.bpp=dst.bpp=1;
+    b->GetPlanes(src.plane);
+    b->GetStrides(src.stride);
+    if(!src.plane[0] || !src.plane[1] ||
+       src.stride[0]<W || src.stride[1]<(hw?W:W/2) ||
+       (!hw && (!src.plane[2] || src.stride[2]<W/2)))return false;
+    // Destinazione con stride volutamente diverso, per testare la copia
+    // originale Kodi per riga e il padding che il renderer non deve leggere.
+    std::array<uint8_t,DST_Y*H> y;
+    std::array<uint8_t,DST_UV*H/2> uv,u2;
+    y.fill(PAD);uv.fill(PAD);u2.fill(PAD);
+    dst.plane[0]=y.data();dst.plane[1]=uv.data();dst.plane[2]=u2.data();
+    dst.stride[0]=DST_Y;dst.stride[1]=DST_UV;dst.stride[2]=DST_UV;
+    dst.planesize[0]=y.size();dst.planesize[1]=uv.size();dst.planesize[2]=u2.size();
+    if(!(hw?CVideoBuffer::CopyNV12Picture(&dst,&src):CVideoBuffer::CopyPicture(&dst,&src)))
+        return false;
+    uint32_t crc[3]={crc_plane(y.data(),DST_Y,W,H,1),
+                     crc_plane(uv.data(),DST_UV,W/2,H/2,hw?2:1),
+                     crc_plane(hw?uv.data()+1:u2.data(),DST_UV,W/2,H/2,hw?2:1)};
+    for(unsigned i=0;i<3;++i) {
+        if(actual)actual[i]=crc[i];
+        if(crc[i]!=fixture_crc[index][i])return false;
+    }
+    for(int row=0;row<H;++row)
+        for(int x=W;x<DST_Y;++x)if(y[row*DST_Y+x]!=PAD)return false;
+    for(int row=0;row<H/2;++row) {
+        for(int x=hw?W:W/2;x<DST_UV;++x)if(uv[row*DST_UV+x]!=PAD)return false;
+        for(int x=hw?0:W/2;x<DST_UV;++x)if(u2[row*DST_UV+x]!=PAD)return false;
+    }
+    return true;
+}
+
+struct State {
+    bool hw=false;
+    std::shared_ptr<CVideoBufferPoolFFmpeg> pool;
+    CVideoBuffer *held=nullptr;
+    int first_id=-1,other_id=-1;
+    unsigned reuse=0,moved=0;
+    int64_t held_pts=-1;
+};
+
+int sink(void *opaque,AVFrame *frame,unsigned index)
+{
+    State &s=*static_cast<State*>(opaque);
+    if(!frame || !frame->buf[0] || frame->pts!=(int64_t)index*3600 ||
+       index!=s.moved || !s.pool)return AVERROR_INVALIDDATA;
+    // Kodi GetPictureCommon salva PTS in VideoPicture PRIMA del move_ref.
+    // In questo gate isolato verifichiamo il valore sorgente e lo conserviamo
+    // separatamente: non pretendiamo di compilare VideoPicture completo.
+    int64_t pts=frame->pts;
+    auto *b=static_cast<CVideoBufferFFmpeg*>(s.pool->Get());
+    if(!b)return AVERROR(ENOMEM);
+    const int id=b->GetId();
+    if(index && id==s.first_id) {b->Release();return AVERROR_INVALIDDATA;}
+    b->SetRef(frame); // esatto metodo originale av_frame_move_ref
+    uint32_t crc[3];
+    if(frame->buf[0] || frame->data[0] || frame->opaque_ref ||
+       !check_buffer(b,index,s.hw,crc)) {
+        b->Release();return AVERROR_INVALIDDATA;
+    }
+    if(!index) {
+        s.first_id=id;s.held_pts=pts;
+        b->Acquire(); // riferimento del renderer, come CLinuxRendererGL
+        s.held=b;
+    } else {
+        if(s.other_id==id)++s.reuse;
+        s.other_id=id;
+    }
+    // Rilascia riferimento decoder; solo quello renderer del primo resta.
+    b->Release();
+    if(!check_buffer(s.held,0,s.hw))return AVERROR_INVALIDDATA;
+    ++s.moved;
+    OSReport("KODI_WIIU_KODIBUF_FRAME hw=%u index=%u id=%d pts=%lld crc=%08x/%08x/%08x moved=1\n",
+        (unsigned)s.hw,index,id,(long long)pts,(unsigned)crc[0],(unsigned)crc[1],(unsigned)crc[2]);
+    return 0;
+}
+
+// Prova di mutex ricorsivo originale e contesa su vero thread Wii U.
+// Nessuno stub di lock, nessuna forzatura dello scheduler.
+bool lock_gate()
+{
+    CCriticalSection lock;
+    std::atomic<int> stage{0};
+    lock.lock();
+    bool recursive=lock.try_lock();
+    if(!recursive){lock.unlock();return false;}
+    std::thread worker([&]{
+        if(lock.try_lock()) {
+            lock.unlock();
+            stage.store(-1);
+            return;
+        }
+        stage.store(1);
+        lock.lock();
+        stage.store(2);
+        lock.unlock();
+    });
+    for(unsigned n=0;n<3000 && !stage.load();++n)
+        OSSleepTicks(OSMicrosecondsToTicks(1000));
+    bool blocked=stage.load()==1;
+    lock.unlock(); // resta un livello ricorsivo
+    OSSleepTicks(OSMicrosecondsToTicks(5000));
+    bool nested=stage.load()==1;
+    lock.unlock();
+    worker.join();
+    bool ok=blocked&&nested&&stage.load()==2&&!lock.IsLocked();
+    OSReport("KODI_WIIU_KODIBUF_LOCK recursive=%u blocked=%u nested=%u joined=%u\n",
+        (unsigned)recursive,(unsigned)blocked,(unsigned)nested,(unsigned)ok);
+    return ok;
+}
+bool pool_gate(bool hw)
+{
+    State s;
+    s.hw=hw;
+    s.pool=std::make_shared<CVideoBufferPoolFFmpeg>();
+    std::weak_ptr<IVideoBufferPool> weak=s.pool;
+    bool ok=KodiDecodeToPool(hw,sink,&s)==0;
+    // C bridge ha realmente liberato AVCodecContext, AVFormatContext e AVIO.
+    ok=ok&&s.moved==FIXTURE_FRAMES&&s.reuse==FIXTURE_FRAMES-2&&s.held_pts==0&&
+       check_buffer(s.held,0,hw);
+    if(!ok) {
+        if(s.held)s.held->Release();
+        return false;
+    }
+    OSReport("KODI_WIIU_KODIBUF_HELD hw=%u after_decoder_close=1 pts=%lld moved=%u reused=%u\n",
+        (unsigned)hw,(long long)s.held_pts,s.moved,s.reuse);
+    // Elimina il proprietario del pool: il solo riferimento del renderer
+    // deve tenere in vita il pool originale tramite CVideoBuffer::m_pool.
+    s.pool.reset();
+    bool live=!weak.expired();
+    if(!live)return false; // non toccare un puntatore eventualmente distrutto
+    std::atomic<bool> workerOk{false};
+    std::thread renderer([&]{
+        workerOk.store(check_buffer(s.held,0,hw));
+        s.held->Release(); // ultimo riferimento, può distruggere il pool
+    });
+    renderer.join();
+    s.held=nullptr; // non dereferenziare dopo ultimo Release
+    bool expired=weak.expired();
+    ok=live&&expired&&workerOk.load();
+    OSReport("KODI_WIIU_KODIBUF_POOL hw=%u weak_alive=%u final_expired=%u worker=%u\n",
+        (unsigned)hw,(unsigned)live,(unsigned)expired,(unsigned)workerOk.load());
+    return ok;
+}
+} // namespace
+
+int main()
+{
+    WHBProcInit();
+    bool ok=lock_gate();
+    if(ok)ok=pool_gate(true);
+    if(ok)ok=pool_gate(false);
+    OSReport("KODI_WIIU_KODIBUF_%s rc=%d (original Kodi buffer methods, not full player)\n",
+        ok?"PASS":"FAIL",ok?0:1);
+    WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();
+    return ok?0:1;
+}
