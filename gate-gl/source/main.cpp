@@ -15,6 +15,7 @@
 #include <string>
 #include <algorithm>
 #include "original_gui_shaders.hpp"
+#include "matrix_probe.hpp"
 
 namespace {
 constexpr int W=32,H=32;
@@ -24,8 +25,6 @@ constexpr Pixel background{{0.1f,0.2f,0.3f,0.4f}};
 constexpr Pixel tex0{{96.f/255,160.f/255,224.f/255,192.f/255}};
 constexpr Pixel tex1{{224.f/255,128.f/255,64.f/255,160.f/255}};
 constexpr Pixel font{{64.f/255,128.f/255,192.f/255,128.f/255}};
-const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
-const float scaled[16]={0.75f,0,0,0,0,0.75f,0,0,0,0,1,0,0,0,0,1};
 struct Vertex { float pos[3], uv0[2], uv1[2]; uint8_t col[4]; };
 static_assert(sizeof(Vertex)==32,"Layout del vertice");
 const Vertex quad[]={
@@ -200,8 +199,13 @@ bool bind(GLuint p,unsigned mode,Resources& r,bool display=false) {
   GLint col=glGetUniformLocation(p,"m_unicol"), s0=glGetUniformLocation(p,"m_samp0"), s1=glGetUniformLocation(p,"m_samp1");
   if(proj<0||model<0||((mode==0||mode==1||mode==2||mode==6)&&col<0)||(mode!=0&&s0<0)
      || ((mode==3||mode==6)&&s1<0)) return false;
-  glUniformMatrix4fv(proj,1,GL_FALSE,identity);
-  glUniformMatrix4fv(model,1,GL_FALSE,display?identity:scaled);
+  // Classi/stack originali Kodi; stesse matrici del gate GL gia' verificato.
+  glMatrixProject.Clear(); glMatrixModview.Clear();
+  glMatrixProject->LoadIdentity(); glMatrixModview->LoadIdentity();
+  if(!display) glMatrixModview->Scalef(.75f,.75f,1.f);
+  glMatrixProject.Load(); glMatrixModview.Load();
+  glUniformMatrix4fv(proj,1,GL_FALSE,glMatrixProject.Get());
+  glUniformMatrix4fv(model,1,GL_FALSE,glMatrixModview.Get());
   if(col>=0) glUniform4fv(col,1,tint.c);
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,display?r.target:(mode==4?r.atlas:r.t0));
   if(s0>=0) glUniform1i(s0,0);
@@ -309,9 +313,11 @@ int main() {
   GX2GL_SetShaderCacheDirectory(nullptr);
   GLint maxtex=0;glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxtex);
   OSReport("KODI_GL_CONTEXT max_texture=%d version=%s\n",maxtex,reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+  const unsigned matrixFailure=kodi_matrix_gate::probe();
+  OSReport("KODI_GL_MATRIX_ORIGINAL_%s checks=12 failure=%u\n",matrixFailure?"FAIL":"PASS",matrixFailure);
   Resources r;
   unsigned compiled=0,drawn=0,presented=0;
-  bool fbo16=false,ok=r.init();
+  bool fbo16=false,ok=matrixFailure==0 && r.init();
   if(ok) {
     for(unsigned mode=0;mode<7;mode++) for(unsigned limited=0;limited<2;limited++) {
       if(!WHBProcIsRunning()||!ProcUIInForeground()) {ok=false;goto done;}
