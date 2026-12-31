@@ -1,0 +1,16 @@
+# FFCodec Wii U H264 — gate originale moderno
+
+Realizzazione iniziale del contratto in `docs/KODI_WIIU_H264_INTEGRATION.md`. Sorgente originale LGPL-2.1-or-later per FFmpeg6.0.1, nessun asset/video esterno. **Backend diagnostico 96×48 Baseline level10 soltanto**, non un decoder generale per Kodi e non una certificazione ASIC. Il gate precedente WUT OS API 52948118803 e il decoder software 52813510197 sono passati realmente su Cemu; qui il nuovo wrapper deve ancora essere compilato/eseguito. 
+
+## Build e isolamento
+`bash ffcodec-gate/build.sh build/ffcodec-work build/ffcodec-prefix artifacts/ffcodec-gate`. Stessa tar FFmpeg6.0.1 SHA512 già verificata, stesso digest container ufficiale devkitPPC r51/WUT1.9.2. `stage_ffcodec.py` applica tre modifiche mirate e verificabili a configure, libavcodec/Makefile, allcodecs.c, colloca modulo originale e helper SPS già verificato. Software h264 rimane attivo, h264_wiiu registrato per nome, BSF h264_mp4toannexb; avcodec/avutil statiche, no rete, threading FFmpeg, asm o nuove librerie. Cache distinta e limitata, identità include tar, script, wrapper, helper, toolchain; verifica ogni oggetto statico PPC32 BE. Artifact RPX/WUHB, map, config, manifest, licenza, log. Workflow solo build, Cemu separato fissato al successivo artifact effettivo.
+
+## Prove previste effettive
+- Decoder per nome e software distinti, versione avcodec 60.3.100. Due modalità: immediata e differita (priv option wiiu_buffered).
+- Tutti gli 8 AU originali per modalità, callback NV12 con pitch 256; ff_get_buffer e AVFrame indipendente, CRC reale di Y/U/V, PTS/DTS non equidistanti, AV_NOPTS_VALUE, duration e packet opaque_ref associati al token.
+- Backpressure vera (EAGAIN avcodec_send_packet) richiesta nella modalità immediata; ogni packet non accettato è riprovato una sola volta per ogni progresso, rischio overflow trattato come errore.
+- Modalità differita: prima indicare tre AU da scartare tramite avcodec_flush_buffers, poi 8 AU nuovi con PTS/opaque_ref differenti. Coda prima dell'EOF = 3, End drena 5. Nessun callback pendente vecchia generazione è consegnato al caller. 
+- Tenere un AVFrame referenziato del primo frame durante tutti i successivi, verificare gli stessi pixel e metadati dopo flush e avcodec_free_context; EOF reale e due cleanup.
+- Stato/slot protetti da OSMutex senza lock attraverso Execute/End; sessione separata dal contesto FFmpeg, token monotono, memoria e packet mantenuti fino al callback. Un Close fallito non libera memoria eventualmente posseduta e avvelena il contesto, niente finto successo. Scope iniziale single-owner chiamate FFmpeg, test solo su Cemu; thread callback, memoria DMA/clock/limiti/feature del decoder hardware fisico restano da verificare.
+
+Host preliminare: esatto anchor FFmpeg pin verificato una volta per file; sintassi C GCC -Wall -Wextra -Werror su dichiarazioni source-matched limitate (non build FFmpeg/WUT reali), Python/Bash/YAML parse superati. Nessun runtime host simulato come prova guest. Dopo build reale, Cemu con stesso artifact/cache e marker/CRC/exit0. AvcC/MP4 originale, P/B, crop/resize, metadata avanzate, errori/fallback e Kodi vero restano gate successivi. Non aggiungere SSL, rete, stream o credenziali.
