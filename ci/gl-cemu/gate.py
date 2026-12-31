@@ -159,7 +159,7 @@ def classify(log):
 def verify_artifact(artifact,source,rpx_sha):
     p=artifact/"kodi-wiiu-gl-gate.rpx"
     data=p.read_bytes()
-    if len(data)!=3309425 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
+    if len(data)!=3310610 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
         raise ValueError("RPX non corrispondente al build fissato")
     if gate.hash_file(p)!=rpx_sha:
         raise ValueError("SHA RPX diversa dal pin esterno")
@@ -177,6 +177,8 @@ def verify_artifact(artifact,source,rpx_sha):
         raise ValueError("Sorgenti MatrixGL originali non corrispondenti agli SHA verificati")
     if (artifact/"staged-matrix.sha256").read_text()!=STAGED_MATRIX_SHA:
         raise ValueError("Staging MatrixGL non corrispondente agli SHA verificati")
+    if gate.hash_file(artifact/"provider-trace.json")!="c881ffd329fe87fa55a6bf8368b6bc3b64cdb51b8333ef9e7f1ec78fe6190ba5":
+        raise ValueError("Manifest dei provider diagnostici incoerente")
     symbols=(artifact/"linked-matrix-nm.txt").read_text()
     if not all(name in symbols for name in ("CMatrixGL::MultMatrixf","CMatrixGL::Project","glMatrixProject","glMatrixModview")):
         raise ValueError("Oggetto matrice originale non presente nel link")
