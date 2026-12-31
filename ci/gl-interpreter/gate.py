@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import tempfile
 import time
 
@@ -15,10 +16,10 @@ spec=importlib.util.spec_from_file_location("strict_gl",
 gl=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gl)
 
-# TitleId dal vero RPX 57bc91f4: CafeSystem.cpp generateHashFromRawRPXData.
-TITLE="ffffffff613d9c54"
-SOURCE="57bc91f470673514bc5395f953f407e1a77e7c81"
-RPX_SHA="f3f0da571292be9f7726e89b7f080a284606746e642585c7bd34d27325797caf"
+# TitleId dal vero RPX fb4ce48f: CafeSystem.cpp generateHashFromRawRPXData.
+TITLE="ffffffff6f170861"
+SOURCE="fb4ce48f88b03000345539d7dd42dca8e5056395"
+RPX_SHA="f8752e4f33f683437a7ac25c6ded677bdc14735c5392a51861a6ea33bfcfe21b"
 # Cemu v2.6, a6fb0a48: PPCRecompiler.cpp:489-500 ritorna prima
 # dell'inizializzazione se il flag è attivo (ppcRecompilerEnabled=false).
 # CafeSystem.cpp:798-838 non carica profili in modalità RPX standalone.
@@ -70,7 +71,7 @@ def verify_artifact(artifact):
     # modificarne il pin storico (che attiverebbe un secondo workflow).
     p=artifact/"kodi-wiiu-gl-gate.rpx"
     data=p.read_bytes()
-    if len(data)!=3323369 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
+    if len(data)!=3359969 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
         raise ValueError("RPX non corrispondente al build fissato")
     if gl.gate.hash_file(p)!=RPX_SHA or (artifact/"SHA256SUMS").read_text().splitlines().count(RPX_SHA+"  "+p.name)!=1:
         raise ValueError("SHA RPX diversa dal pin esterno")
@@ -87,15 +88,127 @@ def verify_artifact(artifact):
     for path,expected in [
         ("provider-trace.json","c881ffd329fe87fa55a6bf8368b6bc3b64cdb51b8333ef9e7f1ec78fe6190ba5"),
         ("original-graphic-context.sha256","c4c418422afbd2086a537828ec51001d0fd1230bc2c83dd4089a36f287211c42"),
-        ("staged-graphic-context.sha256","9c8100e56220f15f03bb90c8fc856a275588d3335c4f69553705c4e440a8da7a")]:
+        ("staged-graphic-context.sha256","9c8100e56220f15f03bb90c8fc856a275588d3335c4f69553705c4e440a8da7a"),
+        ("original-shader-class.sha256","066b0d64a1db7b92ffc0698bb6d7df922aa0b82e50cb63222d6e6d3eadd98ae6"),
+        ("staged-shader-class.sha256","0bf21f6db1a1cd2fbdca6673c44a9423f7748d4a9711e06f67321445f0dfc3db")]:
         if gl.gate.hash_file(artifact/path)!=expected:raise ValueError("Manifest GraphicContext/provider incoerente: "+path)
     for path,names in [
       ("linked-matrix-nm.txt",("CMatrixGL::MultMatrixf","CMatrixGL::Project","glMatrixProject","glMatrixModview")),
       ("linked-graphic-context-nm.txt",("CGraphicContext::ClipRect","CGraphicContext::SetClipRegion",
-         "CGraphicContext::ScaleFinalCoords","CRecursiveMutex::getRecursiveAttr","pthread_create","pthread_join","pthread_mutex_lock","pthread_mutex_trylock"))]:
+         "CGraphicContext::ScaleFinalCoords","CRecursiveMutex::getRecursiveAttr","pthread_create","pthread_join","pthread_mutex_lock","pthread_mutex_trylock")),
+      ("linked-shader-class-nm.txt",("CGLSLShaderProgram::CompileAndLink","CGLSLShaderProgram::Enable",
+         "CGLSLShaderProgram::Disable","CGLSLShaderProgram::Free","CShader::LoadSource",
+         "CShader::AppendSource","CShader::InsertSource","CShader::GetSourceWithLineNumbers",
+         "kodi_shader_platform::ReadShaderFile","FSAddClient","FSOpenFile","FSReadFile","FSCloseFile","FSDelClient"))]:
         symbols=(artifact/path).read_text()
         if not all(name in symbols for name in names):raise ValueError("Oggetto originale non presente nel link: "+path)
+    # La directory content deve contenere esattamente i nove sorgenti fissati,
+    # non una selezione sostitutiva o un caricamento finto.
+    verify_content(artifact/"content")
     return p
+
+def verify_content(content):
+    expected={Path(path):sha for sha,path in
+              (line.split(None,1) for line in gl.SHADER_SHA.splitlines())}
+    actual={p.relative_to(content) for p in content.rglob("*") if p.is_file()}
+    if actual!=set(expected):raise ValueError("File GLSL mancanti o inattesi")
+    for path,sha in expected.items():
+        p=content/path
+        if p.is_symlink() or gl.gate.hash_file(p)!=sha:
+            raise ValueError("Contenuto GLSL non corrispondente al pin: "+str(path))
+
+def prepare_layout(artifact, p, root):
+    # Cemu 2.6 PrepareForegroundTitleFromStandaloneRPX monta /vol/content
+    # soltanto se l'eseguibile è in code/ e content/ è la directory sorella.
+    code=root/"code"
+    code.mkdir(parents=True)
+    target=code/p.name
+    shutil.copyfile(p,target)
+    shutil.copytree(artifact/"content",root/"content")
+    if gl.gate.hash_file(target)!=RPX_SHA:
+        raise ValueError("Copia RPX incoerente")
+    verify_content(root/"content")
+    return target
+
+# Le lunghezze indipendenti sono ricavate dai nove file GPL verificati
+# byte per byte nell'artifact, non dai valori "expected" del guest.
+SOURCE_MARKER=re.compile(r"KODI_REFLECT source id=(\d+) type=0x([0-9a-f]+) declared=(\d+) actual=(\d+) expected=(\d+) byte_equal=(\d+)")
+FRAGMENT_BYTES=(231,324,326,359,391,298,386)
+LIMIT_PREFIX_BYTES=len("#define KODI_LIMITED_RANGE 1\n")
+
+def verify_source_marker(got, expected):
+    m=SOURCE_MARKER.fullmatch(got)
+    if not m:return False
+    shader,typ,declared,actual,guest_expected,equal=m.groups()
+    return int(shader)>0 and int(typ,16)==expected[0] and int(declared)==expected[1]+1 and \
+        int(actual)==int(guest_expected)==expected[1] and equal=="1"
+
+def verify_shader_class(log):
+    markers=[line.split("[OSConsole] ",1)[1].strip()
+             for line in log.splitlines() if "[OSConsole] " in line]
+    # Filtriamo solo le nuove prove più le ancore temporali indipendenti.
+    # Il vecchio oracle continua a controllare tutta la sequenza GL e i pixel.
+    keys=("KODI_REFLECT source ","KODI_SHADER_CLASS_","KODI_GL_SHADER_PASS ","KODI_GL_PIXEL ",
+          "KODI_GL_MATRIX_ORIGINAL_","KODI_CLIP_ORIGINAL_",
+          "KODI_GL_SHADERS_14_PASS","KODI_GL_GUI_PIXELS_PASS",
+          "KODI_GL_FBO_RGBA16_PASS","KODI_GL_GATE_COUNTS",
+          "KODI_GL_CLEANUP_COMPLETED","KODI_GL_GATE_PASS")
+    actual=[m for m in markers if m.startswith(keys)]
+    want=[gl.MATRIX_PASS,CLIP_CPU,"KODI_SHADER_CLASS_FILE_PASS",
+          "KODI_SHADER_CLASS_INVALID stage=vertex PASS",
+          "KODI_SHADER_CLASS_INVALID stage=fragment PASS"]
+    for mode in range(7):
+        for limited in range(2):
+            want.extend([(0x8b31,161 if mode==0 else 362),
+                         (0x8b30,FRAGMENT_BYTES[mode]+(LIMIT_PREFIX_BYTES if limited else 0))])
+            want.extend([f"KODI_SHADER_CLASS_LINK mode={mode} limited={limited} PASS",
+                         f"KODI_GL_SHADER_PASS mode={mode} limited={limited}"])
+            want.extend(["<pixel>"]*3)
+            if (mode,limited)!=(5,0):
+                want.append(f"KODI_SHADER_CLASS_FREE mode={mode} limited={limited} PASS")
+    want.extend(["KODI_GL_SHADERS_14_PASS","KODI_GL_GUI_PIXELS_PASS",*(["<pixel>"]*3),
+                 "KODI_GL_FBO_RGBA16_PASS",gl.COUNTS,
+                 "KODI_SHADER_CLASS_FREE mode=5 limited=0 PASS",
+                 "KODI_GL_CLEANUP_COMPLETED",
+                 "KODI_SHADER_CLASS_PASS compiled=14 released=14 gl_errors=0",gl.PASS])
+    return len(actual)==len(want) and all(
+        verify_source_marker(got,expected) if isinstance(expected,tuple) else
+        got.startswith("KODI_GL_PIXEL ") if expected=="<pixel>" else got==expected
+        for got,expected in zip(actual,want))
+
+def shader_class_self_test():
+    sample=[gl.MATRIX_PASS,CLIP_CPU,"KODI_SHADER_CLASS_FILE_PASS",
+            "KODI_SHADER_CLASS_INVALID stage=vertex PASS",
+            "KODI_SHADER_CLASS_INVALID stage=fragment PASS"]
+    for mode in range(7):
+        for limited in range(2):
+            for typ,n in [(0x8b31,161 if mode==0 else 362),
+                          (0x8b30,FRAGMENT_BYTES[mode]+(LIMIT_PREFIX_BYTES if limited else 0))]:
+                sample.append(f"KODI_REFLECT source id=1 type=0x{typ:x} declared={n+1} actual={n} expected={n} byte_equal=1")
+            sample.extend([f"KODI_SHADER_CLASS_LINK mode={mode} limited={limited} PASS",
+                           f"KODI_GL_SHADER_PASS mode={mode} limited={limited}"])
+            sample.extend(["KODI_GL_PIXEL sample"]*3)
+            if (mode,limited)!=(5,0):
+                sample.append(f"KODI_SHADER_CLASS_FREE mode={mode} limited={limited} PASS")
+    sample.extend(["KODI_GL_SHADERS_14_PASS","KODI_GL_GUI_PIXELS_PASS",*(["KODI_GL_PIXEL sample"]*3),
+                   "KODI_GL_FBO_RGBA16_PASS",gl.COUNTS,
+                   "KODI_SHADER_CLASS_FREE mode=5 limited=0 PASS","KODI_GL_CLEANUP_COMPLETED",
+                   "KODI_SHADER_CLASS_PASS compiled=14 released=14 gl_errors=0",gl.PASS])
+    def lines(markers):return "\n".join("[00] [OSConsole] "+m for m in markers)
+    assert verify_shader_class(lines(sample))
+    for i,m in enumerate(sample):
+        if m.startswith("KODI_SHADER_CLASS_"):
+            assert not verify_shader_class(lines(sample[:i]+sample[i+1:]))
+            assert not verify_shader_class(lines(sample[:i]+[m.replace("PASS","FAIL")]+sample[i+1:]))
+            assert not verify_shader_class(lines(sample[:i]+[m]+sample[i:]))
+    wrong=list(sample); i=next(i for i,m in enumerate(wrong) if m.startswith("KODI_REFLECT source "))
+    wrong[i]=wrong[i].replace("byte_equal=1","byte_equal=0")
+    assert not verify_shader_class(lines(wrong))
+    wrong=list(sample); wrong[3],wrong[4]=wrong[4],wrong[3]
+    assert not verify_shader_class(lines(wrong))
+    wrong=list(sample); wrong[-4],wrong[-3]=wrong[-3],wrong[-4]
+    assert not verify_shader_class(lines(wrong))
+    assert not verify_shader_class("\n".join(sample))
 
 def clip_self_test():
     sample=[gl.MATRIX_PASS,CLIP_CPU,"KODI_GL_SHADER_PASS mode=0 limited=0","KODI_GL_GUI_PIXELS_PASS"]
@@ -122,6 +235,7 @@ def main():
     if a.self_test:
         gl.self_test()
         clip_self_test()
+        shader_class_self_test()
         guest="[00] [OSConsole] KODI_GL_CONTEXT max_texture=8192 version=3.3"
         assert verify_mode("[00] "+DISABLED+"\n[00] CPU-Mode: 3\n"+guest)
         assert not verify_mode("[00] CPU-Mode: 0 (gameprofile)\n"+guest)
@@ -132,7 +246,7 @@ def main():
         return
     if not all((a.cemu,a.artifact,a.output,a.source,a.rpx_sha)):parser.error("specificare pin e directory")
     if a.source!=SOURCE or a.rpx_sha!=RPX_SHA:
-        raise ValueError("Il controllo richiede esattamente il nuovo RPX GraphicContext")
+        raise ValueError("Il controllo richiede esattamente il nuovo RPX Shader originale")
     cemu=a.cemu.resolve()
     if cemu.stat().st_size!=gl.gate.CEMU_BYTES or gl.gate.hash_file(cemu)!=gl.gate.CEMU_SHA:
         raise ValueError("AppImage non verificata")
@@ -142,6 +256,7 @@ def main():
     if len(icds)!=1:raise RuntimeError("Il confronto richiede lo stesso backend Vulkan llvmpipe")
     with tempfile.TemporaryDirectory(prefix="cemu-kodi-gl-interpreter-") as temp:
         # Stesso launcher, con il solo flag CLI; il profilo standalone non viene caricato.
+        rpx=prepare_layout(a.artifact.resolve(),rpx,Path(temp)/"title")
         wrapper=Path(temp)/"cemu-interpreter"
         wrapper.write_text("#!/bin/sh\nset -eu\n"
             "exec "+shlex.quote(str(cemu))+' --force-interpreter "$@"\n')
@@ -162,9 +277,13 @@ def main():
     mode_ok=verify_mode(log)
     title_ok=("Generated placeholder TitleId: "+TITLE) in log
     clip_ok=verify_clip(log)
-    result.update(interpreter_mode_verified=mode_ok,expected_title_verified=title_ok,graphic_context_verified=clip_ok)
+    shader_ok=verify_shader_class(log)
+    result.update(interpreter_mode_verified=mode_ok,expected_title_verified=title_ok,graphic_context_verified=clip_ok,
+                  shader_class_verified=shader_ok)
     if clip_ok:result.update(graphic_context_checks=14,software_clip_pixel_checks=4)
-    passed=result["status"]=="GUEST_CORE_PASS" and mode_ok and title_ok and clip_ok
+    if shader_ok:result.update(original_shader_compiled=14,original_shader_released=14,original_shader_invalid_checks=2,original_shader_roundtrip_checks=28,
+                               shader_file_lifecycle_verified=True)
+    passed=result["status"]=="GUEST_CORE_PASS" and mode_ok and title_ok and clip_ok and shader_ok
     outcome={"release":"v2.6","cemu_sha256":gl.gate.CEMU_SHA,"rpx_sha256":RPX_SHA,
              "source":SOURCE,"interpreter_reference_run":52957113538,
              "attempts":[result],"gui_gl_interpreter_pass":passed,
