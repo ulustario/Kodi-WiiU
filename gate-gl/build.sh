@@ -76,6 +76,7 @@ printf '%s\n' '#include "utils/MathUtils.h"' | \
   tee "$build/mathutils-ppc-preprocessor.txt"
 grep -Eq '^#define DISABLE_MATHUTILS_ASM_ROUND_INT([[:space:]]|$)' "$build/mathutils-ppc-preprocessor.txt"
 python3 -B "$root/tests/gui_render_oracle.py"
+python3 -B "$root/tests/gui_render_hidden_oracle.py"
 cmake --build "$build"
 # Il risultato statico viene preparato per la cache solo dopo la build nativa riuscita.
 if [[ -n "${KODI_CAFEGLSL_CACHE_DIR:-}" ]]; then

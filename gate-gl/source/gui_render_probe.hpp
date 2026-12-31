@@ -11,7 +11,10 @@ struct Phase {
 };
 struct Result {
   std::array<Phase,8> phases{};
-  bool hidden=false,borderClamp=false,aspectPixels=false,mapReleased=false,deferred=false,flushed=false,freed=false,pass=false;
+  bool hiddenInstalled=false,hiddenChanged=false,hiddenInvisible=false,hidden=false;
+  unsigned hiddenBegin=0,hiddenDraw=0,hiddenEnd=0,hiddenVertices=0,hiddenIndices=0;
+  std::array<unsigned char,4> hiddenGot{},clearControlBefore{},clearControlAfter{};
+  bool borderClamp=false,aspectPixels=false,mapReleased=false,deferred=false,flushed=false,freed=false,pass=false;
 };
 Result Run(GLuint fbo);
 }

@@ -32,7 +32,7 @@ std::unique_ptr<CTexture> MakeTexture() {
   if(!t->LoadFromMemory(6,6,24,XB_FMT_A8R8G8B8,false,pixels.data())||!t->GetPixels())return {};
   return t;
 }
-class Fixture final:public CGUITextureGL {
+class Fixture:public CGUITextureGL {
 public:
   Fixture(float x,float y,float w,float h,const CTextureInfo& info):CGUITextureGL(x,y,w,h,info){}
   bool Install(const CTextureArray& a) {
@@ -44,6 +44,19 @@ public:
   void Clear(){m_texture.Reset();m_isAllocated=NO;}
   GLuint Id(){m_texture.m_textures[0]->BindToUnit(0);GLint id=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&id);return id;}
   long Owners()const{return m_texture.m_textures[0].use_count();}
+};
+// Solo osservazione: ogni eventuale chiamata inoltrata al vero CGUITextureGL.
+class HiddenFixture final:public Fixture {
+public:
+  using Fixture::Fixture;
+  unsigned begins=0,draws=0,ends=0;
+  bool Visible() const{return m_visible;}
+protected:
+  void Begin(UTILS::COLOR::Color color) override {++begins;CGUITextureGL::Begin(color);}
+  void Draw(float* x,float* y,float* z,const CRect& t,const CRect& d,int orientation) override {
+    ++draws;CGUITextureGL::Draw(x,y,z,t,d,orientation);
+  }
+  void End() override {++ends;CGUITextureGL::End();}
 };
 bool near(const Color& actual,const Color& want) {
   for(unsigned i=0;i<4;i++)if(std::abs(int(actual[i])-int(want[i]))>3)return false;
@@ -158,11 +171,28 @@ Result Run(GLuint fbo) {
   if(source.size()==1) {
     // Nessun batch quando nascosto, clamp delle dimensioni dall'implementazione originale.
     CTextureInfo info;info.border=CRect(2,2,2,2);
-    Fixture hidden(4,4,24,24,info);
-    const bool installed=hidden.Install(source);
-    if(installed){clear();hidden.SetVisible(false);hidden.Render();glFinish();
-      Color pixel{};glReadPixels(16,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel.data());
-      result.hidden=hidden.GateVertexCount()==0&&hidden.GateIndices().empty()&&near(pixel,background);
+    HiddenFixture hidden(4,4,24,24,info);
+    result.hiddenInstalled=hidden.Install(source);
+    if(result.hiddenInstalled){
+      // Mantiene esattamente il controllo originale (nessuna lettura
+      // intermedia che potrebbe alterare il comportamento del provider).
+      clear();result.hiddenChanged=hidden.SetVisible(false);
+      result.hiddenInvisible=!hidden.Visible();
+      hidden.Render();glFinish();
+      glReadPixels(16,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,result.hiddenGot.data());
+      // Controllo indipendente della sola cancellazione, colore diverso
+      // da sfondo e texture; nessun Draw/Begin/End tra clear e lettura.
+      constexpr Color control{{51,102,153,204}};
+      glClearColor(.2f,.4f,.6f,.8f);glClear(GL_COLOR_BUFFER_BIT);glFinish();
+      glReadPixels(16,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,result.clearControlBefore.data());
+      hidden.Render();glFinish();
+      glReadPixels(16,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,result.clearControlAfter.data());
+      result.hiddenBegin=hidden.begins;result.hiddenDraw=hidden.draws;result.hiddenEnd=hidden.ends;
+      result.hiddenVertices=hidden.GateVertexCount();result.hiddenIndices=hidden.GateIndices().size();
+      result.hidden=result.hiddenChanged&&result.hiddenInvisible&&!result.hiddenBegin&&!result.hiddenDraw
+        &&!result.hiddenEnd&&!result.hiddenVertices&&!result.hiddenIndices
+        &&near(result.hiddenGot,background)&&near(result.clearControlBefore,control)
+        &&near(result.clearControlAfter,control)&&result.clearControlBefore==result.clearControlAfter;
       result.borderClamp=hidden.SetWidth(1)&&hidden.SetHeight(1)&&hidden.GetWidth()==4&&hidden.GetHeight()==4;
     }
     hidden.Clear();

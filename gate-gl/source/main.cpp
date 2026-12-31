@@ -524,6 +524,16 @@ int main() {
           OSReport("KODI_GUI_RENDER_PIXEL phase=%u xy=%d,%d got=%u,%u,%u,%u\n",phase,sample.x,sample.y,
             (unsigned)sample.got[0],(unsigned)sample.got[1],(unsigned)sample.got[2],(unsigned)sample.got[3]);
       }
+      OSReport("KODI_GUI_RENDER_HIDDEN_CONTROL installed=%u changed=%u invisible=%u begin=%u draw=%u end=%u vertices=%u indices=%u\n",
+        (unsigned)render.hiddenInstalled,(unsigned)render.hiddenChanged,(unsigned)render.hiddenInvisible,
+        render.hiddenBegin,render.hiddenDraw,render.hiddenEnd,render.hiddenVertices,render.hiddenIndices);
+      const auto printHidden=[](const char* kind,const auto& pixel){
+        OSReport("KODI_GUI_RENDER_HIDDEN_PIXEL kind=%s got=%u,%u,%u,%u\n",kind,
+          (unsigned)pixel[0],(unsigned)pixel[1],(unsigned)pixel[2],(unsigned)pixel[3]);
+      };
+      printHidden("original",render.hiddenGot);
+      printHidden("clear_before",render.clearControlBefore);
+      printHidden("clear_after",render.clearControlAfter);
       OSReport("KODI_GUI_RENDER_%s hidden=%u border_clamp=%u aspect_pixels=%u map_released=%u deferred=%u flushed=%u freed=%u\n",
         render.pass?"PASS":"FAIL",(unsigned)render.hidden,(unsigned)render.borderClamp,(unsigned)render.aspectPixels,
         (unsigned)render.mapReleased,(unsigned)render.deferred,(unsigned)render.flushed,(unsigned)render.freed);
