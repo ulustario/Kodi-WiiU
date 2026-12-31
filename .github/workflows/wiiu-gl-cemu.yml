@@ -16,9 +16,9 @@ jobs:
     env:
       CEMU_URL: https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage
       CEMU_SHA: 0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313
-      BUILD_RUN: '52950809858'
-      EXPECTED_SOURCE: '6233798cda72dd0e341b36fcdf311e9bb7d5d199'
-      EXPECTED_RPX_SHA: '06461919093601496619d8254713bd0711220cbb95d4b8bf398e1dc013f5ce63'
+      BUILD_RUN: '52953360743'
+      EXPECTED_SOURCE: 'b061e373a770bfe04442c4579fa586cc733d257e'
+      EXPECTED_RPX_SHA: 'b8dbd482e20d71defb7d08aef1522535d1ee60aed72858afb0256efc9ec2980f'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
