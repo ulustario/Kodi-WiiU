@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "original_gui_shaders.hpp"
 #include "matrix_probe.hpp"
+#include "graphic_context_probe.hpp"
 
 namespace {
 constexpr int W=32,H=32;
@@ -297,6 +298,51 @@ bool draw(GLuint p,unsigned mode,bool limited,Resources& r) {
   unbind(p);
   return ok;
 }
+// Draw separato: nessuno scissor hardware. La geometria e gli UV sono
+// i risultati reali di CGraphicContext::ClipRect, non i valori attesi.
+bool clipPixel(int x,int y,const char* label,const uint8_t expected[4]) {
+  uint8_t actual[4]{};
+  glReadPixels(x,y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,actual);
+  bool ok=check("software clip readback");
+  for(unsigned i=0;i<4;i++) if(std::abs((int)actual[i]-expected[i])>3)ok=false;
+  OSReport("KODI_CLIP_PIXEL %s xy=%d,%d got=%u,%u,%u,%u expected=%u,%u,%u,%u %s\n",
+    label,x,y,(unsigned)actual[0],(unsigned)actual[1],(unsigned)actual[2],(unsigned)actual[3],
+    (unsigned)expected[0],(unsigned)expected[1],(unsigned)expected[2],(unsigned)expected[3],ok?"PASS":"FAIL");
+  return ok;
+}
+bool drawSoftwareClip(GLuint p,Resources& r) {
+  CRect v,uv;
+  if(!kodi_clip_gate::draw_geometry(v,uv))return false;
+  const Vertex clipped[]={
+    {{v.x1,v.y1,0},{uv.x1,uv.y1},{0,0},{255,255,255,255}},
+    {{v.x2,v.y1,0},{uv.x2,uv.y1},{0,0},{255,255,255,255}},
+    {{v.x1,v.y2,0},{uv.x1,uv.y2},{0,0},{255,255,255,255}},
+    {{v.x2,v.y2,0},{uv.x2,uv.y2},{0,0},{255,255,255,255}}
+  };
+  glBindFramebuffer(GL_FRAMEBUFFER,r.fbo);glViewport(0,0,W,H);
+  glDisable(GL_SCISSOR_TEST);glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
+  glClearColor(background.c[0],background.c[1],background.c[2],background.c[3]);glClear(GL_COLOR_BUFFER_BIT);
+  glBindBuffer(GL_ARRAY_BUFFER,r.vbo);
+  glBufferData(GL_ARRAY_BUFFER,sizeof(clipped),clipped,GL_STATIC_DRAW);
+  bool ok=check("software clip vertex upload");
+  if(ok&&bind(p,5,r)) {
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,r.ebo);
+    glDrawElements(GL_TRIANGLES,6,GL_UNSIGNED_SHORT,nullptr);
+    glFinish();
+    ok=check("software clip draw")&&ok;
+    // Riferimento indipendente: clip x=[10,25], y=[10,22], stessa .75
+    // del modello originale, UV U=.25..875; nearest sulla texture BGRA 2x2.
+    const uint8_t left[]={31,13,7,255},right[]={96,160,224,192},outside[]={26,51,77,102};
+    ok=clipPixel(12,16,"left_texel",left)&&ok;
+    ok=clipPixel(20,16,"right_texel",right)&&ok;
+    ok=clipPixel(8,16,"outside_left",outside)&&ok;
+    ok=clipPixel(26,16,"outside_right",outside)&&ok;
+  } else ok=false;
+  unbind(p);
+  // Ripristina la geometria originale prima di RGBA16/present.
+  glBindBuffer(GL_ARRAY_BUFFER,r.vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(quad),quad,GL_STATIC_DRAW);
+  return check("software clip restore quad")&&ok;
+}
 bool present(Resources& r) {
   glBindFramebuffer(GL_FRAMEBUFFER,0);
   const GX2ColorBuffer* tv=WHBGfxGetTVColourBuffer();
@@ -329,9 +375,11 @@ int main() {
   OSReport("KODI_GL_CONTEXT max_texture=%d version=%s\n",maxtex,reinterpret_cast<const char*>(glGetString(GL_VERSION)));
   const unsigned matrixFailure=kodi_matrix_gate::probe();
   OSReport("KODI_GL_MATRIX_ORIGINAL_%s checks=12 failure=%u\n",matrixFailure?"FAIL":"PASS",matrixFailure);
+  const unsigned clipFailure=kodi_clip_gate::probe();
+  OSReport("KODI_CLIP_ORIGINAL_%s checks=%u failure=%u\n",clipFailure?"FAIL":"PASS",kodi_clip_gate::checks,clipFailure);
   Resources r;
   unsigned compiled=0,drawn=0,presented=0;
-  bool fbo16=false,ok=matrixFailure==0 && r.init();
+  bool fbo16=false,clipDraw=false,ok=matrixFailure==0 && clipFailure==0 && r.init();
   if(ok) {
     for(unsigned mode=0;mode<7;mode++) for(unsigned limited=0;limited<2;limited++) {
       if(!WHBProcIsRunning()||!ProcUIInForeground()) {ok=false;goto done;}
@@ -347,12 +395,14 @@ int main() {
     if(compiled==14) OSReport("KODI_GL_SHADERS_14_PASS\n");
     if(drawn==14) OSReport("KODI_GL_GUI_PIXELS_PASS\n");
     if(r.display) {
+      clipDraw=drawSoftwareClip(r.display,r);
+      OSReport("KODI_CLIP_GPU_%s samples=4\n",clipDraw?"PASS":"FAIL");
       glBindTexture(GL_TEXTURE_2D,r.target);
       glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16,W,H,0,GL_RGBA,GL_SHORT,nullptr);
       fbo16=check("rgba16 alloc")&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
           &&draw(r.display,5,false,r);
       if(fbo16) OSReport("KODI_GL_FBO_RGBA16_PASS\n");
-      if(ok&&fbo16&&GX2GL_SetAutomaticDRCEnabled(1)==0) {
+      if(ok&&fbo16&&clipDraw&&GX2GL_SetAutomaticDRCEnabled(1)==0) {
         while(presented<120&&WHBProcIsRunning()&&ProcUIInForeground()) {
           if(!present(r)) {ok=false;break;} ++presented;
         }
@@ -360,7 +410,7 @@ int main() {
     }
   }
 done:
-  ok=ok&&compiled==14&&drawn==14&&fbo16&&presented==120;
+  ok=ok&&compiled==14&&drawn==14&&fbo16&&clipDraw&&presented==120;
   OSReport("KODI_GL_GATE_COUNTS compiled=%u drawn=%u rgba16=%u presents=%u\n",compiled,drawn,(unsigned)fbo16,presented);
   if(ProcUIInForeground()) {
     r.destroy();ok=check("cleanup")&&ok;
