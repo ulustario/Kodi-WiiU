@@ -45,11 +45,17 @@ cp "$work/gate/kodi-postproc-gate.map" "$out/"
 printf '%s\n' "$head" > "$out/source-commit.txt"
 "${DEVKITPPC}/bin/powerpc-eabi-nm" -C "${output_files[0]}" > "$out/linked-symbols.txt"
 for symbol in 'CDVDVideoPPFFmpeg::Process(' 'CDVDVideoPPFFmpeg::SetType(' 'CDVDVideoPPFFmpeg::CheckInit(' \
-    'CDVDVideoPPFFmpeg::Dispose()' 'VideoPicture::SetParams(' 'CProcessInfo::GetVideoBufferManager()' \
+    'CDVDVideoPPFFmpeg::~CDVDVideoPPFFmpeg()' 'VideoPicture::Reset()' 'CProcessInfo::GetVideoBufferManager()' \
     'CVideoBufferManager::Get(' 'CVideoBufferManager::ReleasePools()' 'CVideoBufferPoolSysMem::Return(int)' \
     'CServiceBroker::GetCPUInfo()' 'CServiceBroker::RegisterCPUInfo(' 'pp_postprocess' 'pp_get_context' \
     'pp_get_mode_by_name_and_quality' 'pp_free_mode' 'pp_free_context'; do
     grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null || { echo "Simbolo assente: $symbol"; exit 1; }
+done
+# GCC ha incorporato Dispose e SetParams nel TU originale; le copie
+# out-of-line sono scartate dal gc-sections. Verificare anche sezioni
+# compilate nel map e i reali destructor/Reset/pp_free sopra, non stub.
+for section in '.text._ZN17CDVDVideoPPFFmpeg7DisposeEv' '.text._ZN12VideoPicture9SetParamsERKS_'; do
+    grep -F "$section" "$out/kodi-postproc-gate.map" >/dev/null || { echo "Sezione originale assente: $section"; exit 1; }
 done
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     if grep -Fxq 'cache_eligible=true' "$work/postproc-output.txt"; then
