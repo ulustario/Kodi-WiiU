@@ -62,7 +62,9 @@ cmake -S "$root" -B "$build" -G Ninja \
   -I"$build/gui-batch-source" -I"$build/texture-source" -I"$build/real-shader-source" -I"$build/shader-class-source" \
   -I"$build/matrix-source" -isystem "$build/graphic-context-source" -I"$gx/include" -I"$root/source" \
   -fsyntax-only "$build/gui-batch-source/guilib/TextureManager.cpp" "$build/gui-batch-source/guilib/GUITexture.cpp" \
-  "$build/gui-batch-source/guilib/GUITextureGL.cpp" "$root/source/gui_batch_probe.cpp"
+  "$build/gui-batch-source/guilib/GUITextureGL.cpp" "$build/gui-batch-source/windowing/GraphicContext.cpp" \
+  "$root/source/gui_batch_probe.cpp" "$root/source/gui_render_probe.cpp"
+python3 -B "$root/tests/gui_render_oracle.py"
 cmake --build "$build"
 # Il risultato statico viene preparato per la cache solo dopo la build nativa riuscita.
 if [[ -n "${KODI_CAFEGLSL_CACHE_DIR:-}" ]]; then

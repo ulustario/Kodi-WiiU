@@ -12,7 +12,9 @@ BLOBS={
  "xbmc/guilib/GUITexture.cpp":"7f2f51dbbc694aff25a1d1648301a28411b558e2",
  "xbmc/guilib/GUITextureGL.h":"4acba1eb6dedfa8d25006fd9e441096c47258cef",
  "xbmc/guilib/GUITextureGL.cpp":"6e46aa700a4c958111e8ae98a2f15ebfd5835f95",
- "xbmc/guilib/guiinfo/GUIInfoColor.h":"a71104787d641ddc73dbd52b5dabafe9d0f8ae3f"
+ "xbmc/guilib/guiinfo/GUIInfoColor.h":"a71104787d641ddc73dbd52b5dabafe9d0f8ae3f",
+ "xbmc/utils/MathUtils.h":"2b1dbcc51fc6b0cf5df6c2294612a8007c3ec4b0",
+ "xbmc/windowing/GraphicContext.cpp":"e3300e925c5390e317bca9151c30551a3530379b"
 }
 def edit(data,old,new,count=1):
     old,new=old.encode(),new.encode()
@@ -34,7 +36,11 @@ def adapt(path,raw):
         data=edit(data,"  m_width = width;\n  m_height = height;\n  m_loops = loops;","  (void)texCoordsArePixels; // parametro originale inutilizzato\n  m_width = width;\n  m_height = height;\n  m_loops = loops;")
         return edit(data,"CServiceBroker::GetWinSystem()->GetGfxContext()","kodi_texture_platform::Context()")
     if path=="xbmc/guilib/GUITexture.cpp":
-        return excerpt(raw,path,'#include "guilib/GUITexture.h"\n#include <stdexcept>',((19,129),(618,623)))
+        data=excerpt(raw,path,'#include "guilib/GUITexture.h"\n#include "texture_platform.hpp"\n#include "utils/MathUtils.h"\n#include <stdexcept>',((19,129),(166,304),(379,472),(553,565),(576,677),(702,714)))
+        return edit(data,"CServiceBroker::GetWinSystem()->GetGfxContext()","kodi_texture_platform::Context()",17)
+    if path=="xbmc/windowing/GraphicContext.cpp":
+        data=excerpt(raw,path,'#include "texture_platform.hpp"',((783,788),))
+        return edit(data,"GetResInfo().fPixelRatio","kodi_texture_platform::RenderResolution(*this).fPixelRatio")
     if path=="xbmc/guilib/guiinfo/GUIInfoColor.h":
         return edit(raw,'#include "guilib/GUIListItem.h"\n','// Il tipo e\' gia\' forward-declared; non usato da questo gate.\n')
     if path=="xbmc/guilib/GUITextureGL.h":

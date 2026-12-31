@@ -134,7 +134,8 @@ add_library(kodi_original_gui_batch STATIC
     "${CMAKE_BINARY_DIR}/gui-batch-source/guilib/TextureManager.cpp"
     "${CMAKE_BINARY_DIR}/gui-batch-source/guilib/GUITexture.cpp"
     "${CMAKE_BINARY_DIR}/gui-batch-source/guilib/GUITextureGL.cpp"
-    source/gui_batch_probe.cpp)
+    "${CMAKE_BINARY_DIR}/gui-batch-source/windowing/GraphicContext.cpp"
+    source/gui_batch_probe.cpp source/gui_render_probe.cpp)
 target_compile_features(kodi_original_gui_batch PUBLIC cxx_std_17)
 target_compile_definitions(kodi_original_gui_batch PUBLIC KODI_GUI_BATCH_GATE)
 target_compile_options(kodi_original_gui_batch PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)

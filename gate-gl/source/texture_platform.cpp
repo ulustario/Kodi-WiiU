@@ -2,6 +2,7 @@
 #include "texture_platform.hpp"
 #include "shader_platform.hpp"
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <mutex>
 #include <string>
@@ -12,6 +13,7 @@ namespace {
 struct PackingSentinel {char byte;void* pointer;};
 static_assert(offsetof(PackingSentinel,pointer)==alignof(void*),"Texture.h pack non deve propagarsi al provider");
 CGraphicContext* activeContext=nullptr;
+const RESOLUTION_INFO* activeResolution=nullptr;
 CGLShader *solidShader=nullptr,*textureShader=nullptr,*noBlendShader=nullptr,*multiShader=nullptr,*multiColorShader=nullptr,*current=nullptr;
 ShaderMode lastMode=ShaderMode::DEFAULT;
 std::vector<unsigned> pending;
@@ -25,12 +27,22 @@ Scope::Scope(CGraphicContext& context,CGLShader& solid,CGLShader& textured,
 }
 Scope::~Scope() {
   // Il chiamante (render thread) deve drenare la coda prima di uscire.
-  if(!pending.empty()||current)std::abort();
+  if(!pending.empty()||current||activeResolution)std::abort();
   activeContext=nullptr;solidShader=textureShader=noBlendShader=multiShader=multiColorShader=nullptr;
 }
 CGraphicContext& Context() {
   if(!activeContext)std::abort();
   return *activeContext;
+}
+ResolutionScope::ResolutionScope(const RESOLUTION_INFO& resolution) {
+  if(!activeContext||activeResolution||resolution.iWidth<=0||resolution.iHeight<=0
+      ||!std::isfinite(resolution.fPixelRatio)||resolution.fPixelRatio<=0)std::abort();
+  activeResolution=&resolution;
+}
+ResolutionScope::~ResolutionScope(){activeResolution=nullptr;}
+const RESOLUTION_INFO& RenderResolution(const CGraphicContext& context) {
+  if(!activeResolution||activeContext!=&context)std::abort();
+  return *activeResolution;
 }
 ShaderMode LastShaderMode(){return lastMode;}
 void GetRenderVersion(unsigned int& major,unsigned int& minor) {

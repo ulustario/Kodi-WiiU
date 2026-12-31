@@ -56,6 +56,7 @@ jobs:
             xbmc/guilib/guiinfo/GUIInfoColor.h
             xbmc/utils/GLUtils.cpp
             xbmc/utils/GLUtils.h
+            xbmc/utils/MathUtils.h
             xbmc/windowing/GraphicContext.cpp
             xbmc/windowing/GraphicContext.h
             xbmc/windowing/Resolution.cpp
@@ -198,13 +199,19 @@ jobs:
           grep -F 'kodi_texture_platform::ReleaseHwTexture' "$out/linked-texture-nm.txt"
           grep -F 'kodi_texture_platform::FlushReleases' "$out/linked-texture-nm.txt"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_gui_batch.a > "$out/original-gui-batch-nm.txt"
-          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGUITextureGL::|CGUITexture::|CTexture(Map|Array)::|kodi_gui_batch_probe::Run|kodi_texture_platform::(LastShaderMode|EnableShader)' > "$out/linked-gui-batch-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGUITextureGL::|CGUITexture::|CTexture(Map|Array)::|kodi_gui_(batch|render)_probe::Run|CGraphicContext::GetScalingPixelRatio|kodi_texture_platform::(LastShaderMode|EnableShader|RenderResolution)' > "$out/linked-gui-batch-nm.txt"
           grep -F 'CGUITextureGL::Begin' "$out/linked-gui-batch-nm.txt"
           grep -F 'CGUITextureGL::Draw' "$out/linked-gui-batch-nm.txt"
           grep -F 'CGUITextureGL::End' "$out/linked-gui-batch-nm.txt"
           grep -F 'CTextureMap::GetTexture' "$out/linked-gui-batch-nm.txt"
           grep -F 'CTextureMap::Release' "$out/linked-gui-batch-nm.txt"
           grep -F 'CTextureArray::Free' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CGUITexture::Render()' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CGUITexture::CalculateSize' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CGUITexture::OrientateTexture' "$out/original-gui-batch-nm.txt"
+          grep -F 'CGUITexture::GetOrientation' "$out/original-gui-batch-nm.txt"
+          grep -F 'CGraphicContext::GetScalingPixelRatio' "$out/linked-gui-batch-nm.txt"
+          grep -F 'kodi_gui_render_probe::Run' "$out/linked-gui-batch-nm.txt"
           # I nove file GPL reali, non asset proprietari; stessi hash dell'header.
           (cd sources/kodi && sha256sum --check "$out/original-gui-shaders.sha256")
           while read -r sha path; do

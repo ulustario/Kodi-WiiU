@@ -18,6 +18,15 @@ public:
   Scope& operator=(const Scope&)=delete;
 };
 CGraphicContext& Context();
+// Il gate GUI riceve una risoluzione reale del render target, non un display service.
+class ResolutionScope {
+public:
+  explicit ResolutionScope(const RESOLUTION_INFO& resolution);
+  ~ResolutionScope();
+  ResolutionScope(const ResolutionScope&)=delete;
+  ResolutionScope& operator=(const ResolutionScope&)=delete;
+};
+const RESOLUTION_INFO& RenderResolution(const CGraphicContext& context);
 ShaderMode LastShaderMode();
 void GetRenderVersion(unsigned int& major,unsigned int& minor);
 unsigned int GetMaxTextureSize();
