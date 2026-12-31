@@ -8,7 +8,7 @@ from apply_clear_patch import PATH,ORIGINAL_BLOB,PATCHED_BLOB
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT.parent/"cemu-patched"))
 import verify_package as trap_verify
-HUNK_SHA="9fa6b4bdb041681d82aa083e7cfd16928cced2cfccd86e513716aee591df0ac1"
+HUNK_SHA="ec47ec5257cd0c8aad112f61b79621d44a213cbafa19f377d60c59a0542cc80f"
 
 def verify(root):
     root=Path(root).resolve()
@@ -28,7 +28,9 @@ def verify(root):
     match=re.fullmatch(rb"index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40}) 100644",lines[1])
     if not match or not ORIGINAL_BLOB.startswith(match[1].decode()) or not PATCHED_BLOB.startswith(match[2].decode()):
         raise ValueError("Indici blob clear non validi")
-    if len([line for line in lines if line.startswith(b"@@ ")])!=1 or hashlib.sha256(raw[raw.index(b"@@ "):].split(b"\n",1)[1]).hexdigest()!=HUNK_SHA:
+    hunks=raw[raw.index(b"@@ "):]
+    body=b"\n".join(line for line in hunks.split(b"\n") if not line.startswith(b"@@ "))
+    if len([line for line in lines if line.startswith(b"@@ ")])!=2 or hashlib.sha256(body).hexdigest()!=HUNK_SHA:
         raise ValueError("Contenuto diff clear non corrispondente")
     manifest=trap_verify.digest(root/"SHA256SUMS")
     print("CEMU_CLEAR_PACKAGE_VERIFIED",sha,manifest)

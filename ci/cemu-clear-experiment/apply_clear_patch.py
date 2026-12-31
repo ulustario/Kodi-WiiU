@@ -8,18 +8,27 @@ import subprocess
 COMMIT="a6fb0a48eb437a8a41c13b782ac8ae0433bf8f98"
 PATH="src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp"
 ORIGINAL_BLOB="2efef5bfffcd7e10d886cb8919a697a37ef9cde7"
-PATCHED_BLOB="acbfdcdf871df90ebfe5d544af02122a017d3d84"
-OLD="\t\tg_renderer->texture_clearColorSlice(texture, sliceIndex, mipIndex, r, g, b, a);\n\t\tLatteTexture_MarkDynamicTextureAsChanged(texture->baseView, sliceIndex, mipIndex, eventCounter);".encode()
-NEW="\t\tg_renderer->texture_clearColorSlice(texture, sliceIndex, mipIndex, r, g, b, a);\n\t\t// Come una draw, il clear modifica la texture GPU. Il percorso di\n\t\t// readback corrente copia soltanto il layer/mip base delle texture\n\t\t// 2D; non estendere il mirroring a risorse ancora non supportate.\n\t\tif (texture->enableReadback && texture->tileMode == Latte::E_HWTILEMODE::TM_LINEAR_ALIGNED &&\n\t\t\ttexture->dim == Latte::E_DIM::DIM_2D && texture->depth == 1 &&\n\t\t\t!texture->overwriteInfo.hasResolutionOverwrite &&\n\t\t\tsliceIndex == 0 && mipIndex == 0 &&\n\t\t\ttexture->baseView->baseTexture == texture && texture->baseView->format == texture->format &&\n\t\t\ttexture->baseView->firstSlice == 0 && texture->baseView->firstMip == 0)\n\t\t{\n\t\t\tLatteTexture_TrackTextureGPUWrite(texture, sliceIndex, mipIndex, eventCounter);\n\t\t\tLatteTextureReadback_Initate(texture->baseView);\n\t\t}\n\t\telse\n\t\t{\n\t\t\tLatteTexture_MarkDynamicTextureAsChanged(texture->baseView, sliceIndex, mipIndex, eventCounter);\n\t\t}".encode()
+PATCHED_BLOB="fb20b48ff20ce01c7015d7609fc9a36dbefc291d"
+ANCHORS=(
+    ("void LatteRenderTarget_applyTextureColorClear(LatteTexture* texture, uint32 sliceIndex, uint32 mipIndex, float r, float g, float b, float a, uint64 eventCounter)".encode(),"// La GPU puo' mantenere piu' alias per lo stesso indirizzo fisico.\n// Solo la vista esatta usata anche dal draw deve aggiornare la RAM:\n// effettuare il mirroring dopo avere cancellato tutti gli alias.\nstatic void LatteRenderTarget_scheduleColorClearReadback(MPTR physAddr, Latte::E_GX2SURFFMT format,\n\tLatte::E_HWTILEMODE tileMode, uint32 width, uint32 height, uint32 pitch,\n\tuint32 sliceIndex, uint32 mipIndex, uint32 viewNumSlices, uint64 eventCounter)\n{\n\tif (tileMode != Latte::E_HWTILEMODE::TM_LINEAR_ALIGNED || sliceIndex != 0 ||\n\t\tmipIndex != 0 || viewNumSlices != 1)\n\t\treturn;\n\n\tLatteTextureView* view = LatteTextureViewLookupCache::lookupSliceEx(physAddr, width, height,\n\t\tpitch, mipIndex, sliceIndex, format, false);\n\tif (!view || !view->baseTexture)\n\t\treturn;\n\n\tLatteTexture* texture = view->baseTexture;\n\t// Il readback corrente copia esclusivamente il layer/mip base;\n\t// nessuna estensione a viste di formato, dimensione o indirizzo diversi.\n\tif (texture->isDepth || !texture->enableReadback || texture->tileMode != tileMode ||\n\t\ttexture->dim != Latte::E_DIM::DIM_2D || texture->depth != 1 ||\n\t\ttexture->overwriteInfo.hasResolutionOverwrite || texture->physAddress != physAddr ||\n\t\ttexture->width != width || texture->height != height || texture->pitch != pitch ||\n\t\ttexture->format != format || view->format != format ||\n\t\tview->firstSlice != 0 || view->firstMip != 0)\n\t\treturn;\n\n\tLatteTexture_TrackTextureGPUWrite(texture, sliceIndex, mipIndex, eventCounter);\n\tLatteTextureReadback_Initate(view);\n}\n\nvoid LatteRenderTarget_applyTextureColorClear(LatteTexture* texture, uint32 sliceIndex, uint32 mipIndex, float r, float g, float b, float a, uint64 eventCounter)".encode()),
+    ("\t\t\tLatteRenderTarget_applyTextureColorClear(newColorView->baseTexture, colorBufferViewFirstSlice, colorBufferMipIndex, r, g, b, a, eventCounter);\n\t\t}\n\t}\n\t// clear depth or stencil buffer (if flag set)".encode(),"\t\t\tLatteRenderTarget_applyTextureColorClear(newColorView->baseTexture, colorBufferViewFirstSlice, colorBufferMipIndex, r, g, b, a, eventCounter);\n\t\t}\n\t\tLatteRenderTarget_scheduleColorClearReadback(colorBufferMPTR, colorBufferFormat, colorBufferTilemode,\n\t\t\tcolorBufferWidth, colorBufferHeight, colorBufferPitch, colorBufferViewFirstSlice,\n\t\t\tcolorBufferMipIndex, colorBufferViewNumSlice, eventCounter);\n\t}\n\t// clear depth or stencil buffer (if flag set)".encode()),
+)
 
 def blob(raw):
     return hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
 
 def patch(raw):
-    if blob(raw)!=ORIGINAL_BLOB or raw.count(OLD)!=1:
+    if blob(raw)!=ORIGINAL_BLOB:
         raise ValueError("Sorgente Cemu clear non corrispondente al pin")
-    result=raw.replace(OLD,NEW,1)
-    if blob(result)!=PATCHED_BLOB or result.replace(NEW,OLD,1)!=raw:
+    result=raw
+    for old,new in ANCHORS:
+        if result.count(old)!=1:raise ValueError("Ancora sorgente inattesa")
+        result=result.replace(old,new,1)
+    reversed_result=result
+    for old,new in reversed(ANCHORS):
+        if reversed_result.count(new)!=1:raise ValueError("Ancora patch inattesa")
+        reversed_result=reversed_result.replace(new,old,1)
+    if blob(result)!=PATCHED_BLOB or reversed_result!=raw:
         raise ValueError("Correzione clear non corrispondente al blob atteso")
     return result
 
