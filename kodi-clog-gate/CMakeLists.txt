@@ -14,6 +14,8 @@ add_executable(kodi-wiiu-clog-gate source/main.cpp source/previous_platform.cpp
     ../kodi-platform-log-gate/source/wiiu_platform_log.cpp
     "${KODI_STAGE}/kodi_clog_original.cpp")
 target_compile_features(kodi-wiiu-clog-gate PRIVATE cxx_std_17)
+# Il core Kodi/fmt 9 usa stringhe runtime in C++17; il default del GCC recente e' C++23.
+set_target_properties(kodi-wiiu-clog-gate PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
 target_compile_options(kodi-wiiu-clog-gate PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
 target_include_directories(kodi-wiiu-clog-gate PRIVATE "${KODI_SOURCE}/xbmc" "${KODI_STAGE}")
 target_link_libraries(kodi-wiiu-clog-gate PRIVATE spdlog::spdlog fmt::fmt wut)
