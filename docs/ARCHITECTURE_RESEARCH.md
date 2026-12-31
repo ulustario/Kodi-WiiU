@@ -1,6 +1,6 @@
 # Kodi Wii U — studio di fattibilità, 30 dicembre 2026
 
-**Stato:** ricerca sorgenti e scelta architettura; nessun codice del port scritto, nessuna compilazione o verifica Wii U/Cemu effettuata. Non è stato identificato un port nativo completo di Kodi già riutilizzabile. Kodi resta il requisito, non un clone semplificato: interfaccia originale, riproduzione, navigazione con GamePad e touchscreen, e compatibilità API add-on (in particolare Stream4Me, testato con media autorizzati).
+**Stato:** ricerca sorgenti e scelta architettura; nessun codice del port scritto, nessuna compilazione o verifica Wii U/Cemu effettuata. Non è stato identificato un port nativo completo di Kodi già riutilizzabile. Kodi resta il requisito, non un clone semplificato: interfaccia originale, riproduzione, navigazione con GamePad e touchscreen, e compatibilità API add-on (basata su Python e verificata con media autorizzati).
 
 ## Baseline e riferimenti fissati
 
@@ -13,7 +13,6 @@
 | [CaféMP](https://github.com/whateveritwas/cafemp/tree/8ccb08a2b15801a6ffc04d5d8b176d9273df5823) | 8ccb08a2b15801a6ffc04d5d8b176d9273df5823 | Player nativo: decoder H264 Wii U, texture NV12/YUV, SDL2, input, gestione storage e UI. Non clonare o riprodurre musica/asset. |
 | [gx2gl](https://github.com/vbarros22/gx2gl/tree/25fb14263e510e44e42ee523c5619dbfd0cd866e) | 25fb14263e510e44e42ee523c5619dbfd0cd866e | GL 3.3 core su GX2, non conforme a tutto GL; MIT, dipendenza CafeGLSL/Mesa con proprie licenze. |
 | [InputStream Adaptive Omega](https://github.com/xbmc/inputstream.adaptive/tree/23408503aa0330e5b731977f451bbacf32992e4f) | 23408503aa0330e5b731977f451bbacf32992e4f | Add-on binario nativo per HLS/DASH; ramo compatibile Omega, ABI/loader da verificare. |
-| [Stream4Me](https://github.com/Stream4me/addon/tree/a0770ebd7aadfae6f22a8c1d0ccadc52667023e5) | a0770ebd7aadfae6f22a8c1d0ccadc52667023e5 | Add-on 1.7.8, codice GPLv3; verifica API e dipendenze su risorse lecite, nessun accesso a servizi non autorizzati. |
 
 I pin sono riferimenti sorgente immutabili osservati via API GitHub. WUT v1.9.2 è allineata alla ricetta stabile (la revisione iniziale be7e282 apparteneva a 1.7); include correzioni threading delle release 1.9.x, da verificare su target con test pthread/C11/std::thread. Registrare anche versione reale pacchetti devkitPPC/WUT, GCC, SDK e hash immagine container al primo build autorizzato; non dichiarare un toolchain pin che non abbiamo ancora installato.
 
@@ -48,11 +47,11 @@ WUT `include/vpad/input.h` contiene VPADRead, VPADStatus.tpNormal/tpFiltered1/tp
 - Integrare VPAD tasti/dpad/stick come navigazione alternativa, KPAD per Pro Controller dove possibile, e tastiera virtuale di Kodi (campi testo e ricerca, backspace, invio, annulla) guidata da touch. Evitare che la chiusura app da HOME lasci gesture o callback attive.
 - Accettazione: toccare centro/quattro angoli (tolleranza definita), pulsante lista, long press, trascinare slider, scorrere lista, tastiera, ritorno, touch fuori viewport ignorato, perdita/reacquisizione e HOME senza press fantasma; ripetere a 480/720/1080p TV con DRC 854x480; confrontare mapping con frame realmente visualizzato.
 
-## Compatibilità Stream4Me e Python
+## Compatibilità add-on Kodi e Python
 
 Il manifest pin1.7.8 dichiara xbmc.python.pluginsource default.py, servizio login/startup, menu contestuale, dipendenza script.module.web-pdb e due metadata add-on opzionali. `default.py` accede a xbmc, xbmcvfs; `platformcode/platformtools.py` usa xbmcgui, xbmcplugin.addDirectoryItems/endOfDirectory/setResolvedUrl, xbmc.Player, sqlite3, threading e proprietà InputStream Adaptive per MPD/HLS in alcuni percorsi. `core/httptools.py` usa Python urllib3, requests, socket/TLS e cookie handling. Non sono stati eseguiti né contattati provider. 
 Kodi Omega dichiara API add-on xbmc.python3.0.1 e CPython3.11.7 nei suoi tools/depends. Il runtime target richiede Python statico/stdlib con _ssl, _socket, sqlite3, zlib, hashlib, threading, codec/Unicode, import, zip; SWIG/binding veri Kodi (xbmc, xbmcgui, xbmcplugin, xbmcaddon, xbmcvfs) e VFS. Non è emerso un port CPython moderno Wii U già validato. I normali moduli Python puri possono essere riusati dopo import smoke, quelli binari non possono usare ELF/shared libs desktop; registrazione static/RPL e ABI add-on da progettare. 
-InputStream Adaptive pin ramo Omega per HLS/DASH clear; non è obbligo di aggirare DRM e non promettere Web DRM/Widevine. Verificare manifest e versioni ABI, network/cache e add-on manager. Niente accesso, ricerca o riproduzione di stream protetti senza autorizzazione. Testare con add-on originale minimo e server locale con video sintetico e HTTP/HLS/DASH clear, e soltanto la compatibilità API Stream4Me avviata senza provider reali, usando fixture locali e isolamento network. La compatibilità completa è milestone separata: la GUI che si avvia non dimostra Python, e Python import non dimostra risoluzione/playback.
+InputStream Adaptive pin ramo Omega per HLS/DASH clear; non è obbligo di aggirare DRM e non promettere Web DRM/Widevine. Verificare manifest e versioni ABI, network/cache e add-on manager. Niente accesso, ricerca o riproduzione di stream protetti senza autorizzazione. Testare con add-on originale minimo e server locale con video sintetico e HTTP/HLS/DASH clear, e soltanto la compatibilità con API di add-on generici, senza provider reali, usando fixture locali e isolamento network. La compatibilità completa è milestone separata: la GUI che si avvia non dimostra Python, e Python import non dimostra risoluzione/playback.
 
 
 ## Studio della linea Xbox classica (XBMC4Xbox)
@@ -77,7 +76,7 @@ Conclusione: il fatto che XBMC girasse bene su Xbox classica dimostra che la gen
 3. Codec hardware: H264 sintetico 720p30 NV12, PTS/frame count/seek/drain, macroblocchi, colore, misure CPU, RAM e dropped frames. Test 1080p24/30 e poi 60 come obiettivi successivi, non promesse. Audio PCM48k silenzio/impulsi numerici, nessuna musica; sincronismo A/V e shutdown.
 4. Core Kodi reale: CMake nuovo target e inventario dependency chiuso (prima build host invariata). Boot skin/menu, browse cartella locale, aprire/seek/stop media sintetico, storage persistente. 
 5. Touchscreen/keyboard e network: regressioni sopra, HTTP locale TLS con CA di test autorizzata, lifecycle background/foreground.
-6. Python e add-ons: import target, VFS, manifest/installazione, test sintetico plugin directory→ListItem→Player, HLS/DASH clear con InputStream Adaptive; poi compatibilità Stream4Me rispettando licenze e limiti dei servizi. 
+6. Python e add-ons: import target, VFS, manifest/installazione, test sintetico plugin directory→ListItem→Player, HLS/DASH clear con InputStream Adaptive; poi interoperabilità con add-on Python rispettando licenze e limiti dei servizi, senza includere add-on terzi nelle release. 
 7. Profiling hardware: memory high-water, CPU per core, PCM underrun, A/V sync; mantenere regressioni base, nessun uso di contenuti protetti o SDK proprietari. Toolchain e dipendenze cache solo pubbliche e versionate; no pacchetti/asset non autorizzati.
 
 ## Riscontri comunità (non prove nostre)
