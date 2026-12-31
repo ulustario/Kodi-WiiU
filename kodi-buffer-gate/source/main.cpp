@@ -1,5 +1,6 @@
 /* Test delle classi originali Kodi estratte senza alterare i metodi. */
 #include <coreinit/debug.h>
+#include <coreinit/memdefaultheap.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
 #include <whb/proc.h>
@@ -7,6 +8,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cerrno>
+#include <cstdlib>
+#include <deque>
 extern "C" {
 #include <libavutil/error.h>
 }
@@ -162,6 +165,70 @@ bool lock_gate()
         (unsigned)recursive,(unsigned)blocked,(unsigned)nested,(unsigned)ok);
     return ok;
 }
+// Solo diagnosi del blocco precedente alla costruzione pool: distingue
+// gli allocatori reali e i componenti originali senza sostituire i metodi Kodi.
+bool allocation_probe(const char *phase, bool full)
+{
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s malloc_enter\n",phase);
+    void *raw=std::malloc(64);
+    if(!raw)return false;
+    auto *bytes=static_cast<volatile unsigned char*>(raw);
+    bytes[0]=0x5a;
+    bytes[63]=0xa5;
+    bool ok=bytes[0]==0x5a&&bytes[63]==0xa5;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s malloc_done ok=%u\n",phase,(unsigned)ok);
+    std::free(raw);
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s free_done\n",phase);
+    if(!ok||!full)return ok;
+
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s native_heap_enter\n",phase);
+    raw=MEMAllocFromDefaultHeapEx(64,16);
+    if(!raw)return false;
+    bytes=static_cast<volatile unsigned char*>(raw);
+    bytes[0]=0x36;bytes[63]=0x63;
+    ok=bytes[0]==0x36&&bytes[63]==0x63;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s native_heap_done ok=%u\n",phase,(unsigned)ok);
+    MEMFreeToDefaultHeap(raw);
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s native_free_done\n",phase);
+    if(!ok)return false;
+
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s mutex_construct\n",phase);
+    {
+        CCriticalSection mutex;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s mutex_created\n",phase);
+        mutex.lock();
+        bool again=mutex.try_lock();
+        if(again)mutex.unlock();
+        mutex.unlock();
+        if(!again||mutex.IsLocked())return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s mutex_unlock_done\n",phase);
+    }
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s mutex_destroyed\n",phase);
+
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s deque_construct\n",phase);
+    {
+        std::deque<int> deque;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s deque_created\n",phase);
+        deque.push_back(7);deque.push_back(11);
+        if(deque.front()!=7||deque.back()!=11||deque.size()!=2)return false;
+        deque.pop_front();deque.pop_back();
+        if(!deque.empty())return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s deque_use_done\n",phase);
+    }
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s deque_destroyed\n",phase);
+
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_construct\n",phase);
+    {
+        auto shared=std::make_shared<int>(42);
+        std::weak_ptr<int> weak=shared;
+        if(!shared||*shared!=42||weak.expired())return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_created\n",phase);
+        shared.reset();
+        if(!weak.expired())return false;
+    }
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_destroyed\n",phase);
+    return true;
+}
 bool pool_gate(bool hw)
 {
     State s;
@@ -207,8 +274,10 @@ bool pool_gate(bool hw)
 int main()
 {
     WHBProcInit();
-    bool ok=lock_gate();
+    bool ok=allocation_probe("before_lock",false);
+    if(ok)ok=lock_gate();
     OSReport("KODI_BUFFER_TRACE lock_gate_return ok=%u\n",(unsigned)ok);
+    if(ok)ok=allocation_probe("after_join",true);
     if(ok)ok=pool_gate(true);
     if(ok)ok=pool_gate(false);
     OSReport("KODI_WIIU_KODIBUF_%s rc=%d (original Kodi buffer methods, not full player)\n",
