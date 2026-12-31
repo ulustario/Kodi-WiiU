@@ -159,7 +159,7 @@ def classify(log):
 def verify_artifact(artifact,source,rpx_sha):
     p=artifact/"kodi-wiiu-gl-gate.rpx"
     data=p.read_bytes()
-    if len(data)!=3310084 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
+    if len(data)!=3309425 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
         raise ValueError("RPX non corrispondente al build fissato")
     if gate.hash_file(p)!=rpx_sha:
         raise ValueError("SHA RPX diversa dal pin esterno")
