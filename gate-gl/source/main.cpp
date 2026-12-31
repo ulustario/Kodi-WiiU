@@ -83,15 +83,38 @@ GLuint program(unsigned mode,bool limited) {
   glDeleteShader(v); glDeleteShader(f);
   return p;
 }
-void texParams() {
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+// Compatibilita' stretta del profilo Wii U gx2gl 25fb142:
+// get_texture_format_info_impl(GL_RGBA) accetta soltanto GL_RGBA/UBYTE;
+// il percorso sized GL_RGBA8 accetta BGRA/UBYTE e converte davvero B/R.
+// Entrambi allocano GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8; non modificare
+// formato esterno, row length o payload e non applicare ad altri tipi.
+constexpr GLint kodiInternalFormat(GLint internal,GLenum external,GLenum type) {
+  return internal==GL_RGBA && external==GL_BGRA && type==GL_UNSIGNED_BYTE
+       ? GL_RGBA8 : internal;
 }
-GLuint tex(GLint format,int w,int h,GLenum external,GLenum type,const void* bytes) {
-  GLuint t=0; glGenTextures(1,&t); glBindTexture(GL_TEXTURE_2D,t);
-  texParams(); glTexImage2D(GL_TEXTURE_2D,0,format,w,h,0,external,type,bytes);
+static_assert(kodiInternalFormat(GL_RGBA,GL_BGRA,GL_UNSIGNED_BYTE)==GL_RGBA8);
+static_assert(kodiInternalFormat(GL_RGBA,GL_RGBA,GL_UNSIGNED_BYTE)==GL_RGBA);
+static_assert(kodiInternalFormat(GL_RGBA,GL_BGRA,GL_FLOAT)==GL_RGBA);
+static_assert(kodiInternalFormat(GL_RGBA16,GL_BGRA,GL_UNSIGNED_BYTE)==GL_RGBA16);
+
+bool texParams() {
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  if(!check("texParameteri MIN_FILTER")) return false;
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  if(!check("texParameteri MAG_FILTER")) return false;
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  if(!check("texParameteri WRAP_S")) return false;
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  return check("texParameteri WRAP_T");
+}
+GLuint tex(GLint format,int w,int h,GLenum external,GLenum type,const void* bytes,const char* label) {
+  GLuint t=0; glGenTextures(1,&t);
+  if(!check("genTextures")||!t) return 0;
+  glBindTexture(GL_TEXTURE_2D,t);
+  if(!check("bindTexture")||!texParams()) { glDeleteTextures(1,&t); return 0; }
+  const GLint sized=kodiInternalFormat(format,external,type);
+  glTexImage2D(GL_TEXTURE_2D,0,sized,w,h,0,external,type,bytes);
+  if(!check(label)) { glDeleteTextures(1,&t); return 0; }
   return t;
 }
 struct Resources {
@@ -113,31 +136,51 @@ struct Resources {
     const uint8_t source1[]={13,31,7,255,1,2,3,4, 64,128,224,160,17,19,23,29};
     const uint8_t atlas0[]={17,0,32,48};
     const uint8_t coverage=128;
+    if(!check("pre-resource context")) return false;
     glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+    if(!check("unpack alignment 1")) return false;
     glPixelStorei(GL_UNPACK_ROW_LENGTH,3);
-    t0=tex(GL_RGBA,2,2,GL_BGRA,GL_UNSIGNED_BYTE,source0);
+    if(!check("unpack row length 3")) return false;
+    t0=tex(GL_RGBA,2,2,GL_BGRA,GL_UNSIGNED_BYTE,source0,"texImage BGRA padded");
+    if(!t0) return false;
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
-    t1=tex(GL_RGBA,2,2,GL_BGRA,GL_UNSIGNED_BYTE,source1);
-    atlas=tex(GL_R8,2,2,GL_RED,GL_UNSIGNED_BYTE,atlas0);
+    if(!check("unpack row length 0")) return false;
+    t1=tex(GL_RGBA,2,2,GL_BGRA,GL_UNSIGNED_BYTE,source1,"texImage BGRA dense");
+    if(!t1) return false;
+    atlas=tex(GL_R8,2,2,GL_RED,GL_UNSIGNED_BYTE,atlas0,"texImage R8 atlas");
+    if(!atlas) return false;
     glTexSubImage2D(GL_TEXTURE_2D,0,1,0,1,1,GL_RED,GL_UNSIGNED_BYTE,&coverage);
+    if(!check("texSubImage R8 atlas")) return false;
     glPixelStorei(GL_UNPACK_ALIGNMENT,4);
-    target=tex(GL_RGBA, W,H,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
-    glGenFramebuffers(1,&fbo); glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    if(!check("unpack alignment 4")) return false;
+    target=tex(GL_RGBA,W,H,GL_RGBA,GL_UNSIGNED_BYTE,nullptr,"texImage RGBA FBO");
+    if(!target) return false;
+    glGenFramebuffers(1,&fbo);
+    if(!check("genFramebuffers")||!fbo) return false;
+    glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    if(!check("bindFramebuffer")) return false;
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
+    if(!check("framebufferTexture2D")) return false;
     GLenum status=glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if(status!=GL_FRAMEBUFFER_COMPLETE) {
       OSReport("KODI_GL_FBO_STATUS 0x%x\n",(unsigned)status); return false;
     }
-    glGenVertexArrays(1,&vao); glBindVertexArray(vao);
-    glGenBuffers(1,&vbo); glBindBuffer(GL_ARRAY_BUFFER,vbo);
-    glBufferData(GL_ARRAY_BUFFER,sizeof(quad),quad,GL_STATIC_DRAW);
-    glGenBuffers(1,&displayVbo); glBindBuffer(GL_ARRAY_BUFFER,displayVbo);
-    glBufferData(GL_ARRAY_BUFFER,sizeof(displayQuad),displayQuad,GL_STATIC_DRAW);
-    glGenBuffers(1,&ebo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
-    glGenBuffers(1,&ebo8); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo8);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(strip),strip,GL_STATIC_DRAW);
-    return t0 && t1 && atlas && target && fbo && vao && vbo && displayVbo && ebo && ebo8 && check("resources");
+    glGenVertexArrays(1,&vao);
+    if(!check("genVertexArrays")||!vao) return false;
+    glBindVertexArray(vao);
+    if(!check("bindVertexArray")) return false;
+    auto buffer=[](GLuint& id,GLenum kind,const void* data,size_t bytes,const char* label) {
+      glGenBuffers(1,&id);
+      if(!check("genBuffers")||!id) return false;
+      glBindBuffer(kind,id);
+      if(!check("bindBuffer")) return false;
+      glBufferData(kind,bytes,data,GL_STATIC_DRAW);
+      return check(label);
+    };
+    return buffer(vbo,GL_ARRAY_BUFFER,quad,sizeof(quad),"bufferData quad") &&
+           buffer(displayVbo,GL_ARRAY_BUFFER,displayQuad,sizeof(displayQuad),"bufferData display quad") &&
+           buffer(ebo,GL_ELEMENT_ARRAY_BUFFER,indices,sizeof(indices),"bufferData indices u16") &&
+           buffer(ebo8,GL_ELEMENT_ARRAY_BUFFER,strip,sizeof(strip),"bufferData strip u8");
   }
 };
 bool bind(GLuint p,unsigned mode,Resources& r,bool display=false) {
