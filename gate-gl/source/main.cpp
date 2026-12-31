@@ -14,9 +14,15 @@
 #include <cstring>
 #include <string>
 #include <algorithm>
+#include <functional>
+#include <memory>
+#include <iomanip>
+#include <sstream>
 #include "original_gui_shaders.hpp"
 #include "matrix_probe.hpp"
 #include "graphic_context_probe.hpp"
+#include "guilib/Shader.h"
+#include "shader_platform.hpp"
 
 namespace {
 constexpr int W=32,H=32;
@@ -50,52 +56,101 @@ bool check(const char* label) {
   while(glGetError()!=GL_NO_ERROR) {}
   return false;
 }
-GLuint shader(GLenum type,const char* source) {
-  GLuint id=glCreateShader(type);
-  if(!id) return 0;
-  glShaderSource(id,1,&source,nullptr);
-  if(!check("shader source")) {glDeleteShader(id);return 0;}
-  // Confronto round-trip dei byte prima di compilare, nessuna ricostruzione.
+class GateProgram final:public Shaders::CGLSLShaderProgram {
+public:
+  std::function<bool()> enableHook;
+  unsigned linked=0,enabled=0,disabled=0;
+  void OnCompiledAndLinked() override {++linked;}
+  bool OnEnabled() override {++enabled;return enableHook&&enableHook();}
+  void OnDisabled() override {++disabled;}
+  bool DisableChecked() {
+    const unsigned before=disabled;
+    Disable();
+    GLint current=-1;glGetIntegerv(GL_CURRENT_PROGRAM,&current);
+    return current==0&&disabled==before+1&&check("original Disable");
+  }
+  bool FreeChecked() {
+    if(OK()&&!DisableChecked())return false;
+    const GLuint p=ProgramHandle(),v=VertexShader()->Handle(),f=PixelShader()->Handle();
+    Free();
+    return !OK()&&!ProgramHandle()&&!VertexShader()->Handle()&&!PixelShader()->Handle()&&
+      (!p||glIsProgram(p)==GL_FALSE)&&(!v||glIsShader(v)==GL_FALSE)&&(!f||glIsShader(f)==GL_FALSE)&&check("original Free");
+  }
+};
+constexpr const char* fragmentFiles[]={
+ "gl_shader_frag_default.glsl","gl_shader_frag_texture.glsl","gl_shader_frag_texture_lim.glsl",
+ "gl_shader_frag_multi.glsl","gl_shader_frag_fonts.glsl","gl_shader_frag_texture_noblend.glsl",
+ "gl_shader_frag_multi_blendcolor.glsl"
+};
+const char* vertexFile(unsigned mode){return mode==0?"gl_shader_vert_default.glsl":"gl_shader_vert.glsl";}
+bool sourceMatches(GLuint id,GLenum type,const std::string& expected) {
   char returned[4096]{};
   GLint declared=-1;GLsizei actual=-1;
   glGetShaderiv(id,GL_SHADER_SOURCE_LENGTH,&declared);
-  bool sourceOK=check("shader source length");
   glGetShaderSource(id,sizeof(returned),&actual,returned);
-  sourceOK=check("shader source roundtrip")&&sourceOK;
-  const auto sourceBytes=std::strlen(source);
-  const bool same=sourceOK&&sourceBytes<sizeof(returned)&&actual>=0&&
-      (size_t)actual==sourceBytes&&declared==actual+1&&std::memcmp(returned,source,sourceBytes)==0&&returned[sourceBytes]=='\0';
+  const bool same=check("original shader source roundtrip")&&expected.size()<sizeof(returned)&&
+    actual>=0&&(size_t)actual==expected.size()&&declared==actual+1&&
+    std::memcmp(returned,expected.data(),expected.size())==0&&returned[expected.size()]=='\0';
   OSReport("KODI_REFLECT source id=%u type=0x%x declared=%d actual=%d expected=%u byte_equal=%u\n",
-           id,(unsigned)type,declared,actual,(unsigned)sourceBytes,(unsigned)same);
-  if(!same) {glDeleteShader(id);return 0;}
-  glCompileShader(id);
-  GLint ok=0; glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
-  char log[4096]{}; glGetShaderInfoLog(id,sizeof(log),nullptr,log);
-  if(log[0]) OSReport("KODI_GL_SHADER_LOG type=%x %s\n",(unsigned)type,log);
-  if(!ok || !check("compile")) { glDeleteShader(id); return 0; }
-  return id;
+    id,(unsigned)type,declared,actual,(unsigned)expected.size(),(unsigned)same);
+  return same;
 }
-GLuint program(unsigned mode,bool limited) {
+std::unique_ptr<GateProgram> program(unsigned mode,bool limited) {
   const auto& original=kodi_gui_sources[mode];
+  const std::string prefix=limited?"#define KODI_LIMITED_RANGE 1\n":"";
   std::string frag(original.fragment);
   if(limited) {
     auto line=frag.find('\n');
-    if(line==std::string::npos || frag.compare(0,12,"#version 150")!=0) return 0;
-    frag.insert(line+1,"#define KODI_LIMITED_RANGE 1\n");
+    if(line==std::string::npos||frag.compare(0,12,"#version 150")!=0)return {};
+    frag.insert(line+1,prefix);
   }
-  GLuint v=shader(GL_VERTEX_SHADER,original.vertex);
-  GLuint f=shader(GL_FRAGMENT_SHADER,frag.c_str());
-  if(!v || !f) { if(v) glDeleteShader(v); if(f) glDeleteShader(f); return 0; }
-  GLuint p=glCreateProgram();
-  if(p) {
-    glAttachShader(p,v); glAttachShader(p,f); glLinkProgram(p);
-    GLint ok=0; glGetProgramiv(p,GL_LINK_STATUS,&ok);
-    char log[4096]{}; glGetProgramInfoLog(p,sizeof(log),nullptr,log);
-    if(log[0]) OSReport("KODI_GL_LINK_LOG %s\n",log);
-    if(!ok || !check("link")) { glDeleteProgram(p); p=0; }
-  }
-  glDeleteShader(v); glDeleteShader(f);
+  auto p=std::make_unique<GateProgram>();
+  if(!p->VertexShader()->LoadSource(vertexFile(mode))||
+     !p->PixelShader()->LoadSource(fragmentFiles[mode],prefix)||
+     !p->CompileAndLink()||!p->OK()||p->linked!=1||!p->ProgramHandle())return {};
+  GLint link=GL_FALSE;glGetProgramiv(p->ProgramHandle(),GL_LINK_STATUS,&link);
+  if(link!=GL_TRUE||!check("original class link")||
+     !sourceMatches(p->VertexShader()->Handle(),GL_VERTEX_SHADER,original.vertex)||
+     !sourceMatches(p->PixelShader()->Handle(),GL_FRAGMENT_SHADER,frag))return {};
+  OSReport("KODI_SHADER_CLASS_LINK mode=%u limited=%u PASS\n",mode,(unsigned)limited);
   return p;
+}
+// Oracle indipendente della numerazione: nessun uso del provider Split/Join.
+std::string numbered(const std::string& src) {
+  if(src.empty())return {};
+  std::ostringstream stream;
+  unsigned line=1;stream<<std::setw(3)<<line<<": ";
+  for(char c:src){stream<<c;if(c=='\n')stream<<std::setw(3)<<++line<<": ";}
+  return stream.str();
+}
+bool shaderFilesProbe() {
+  Shaders::CGLSLVertexShader shader;
+  const std::string name=vertexFile(0),part=fragmentFiles[0],prefix="#define KODI_TEST_PREFIX 1\n";
+  std::string source(kodi_gui_sources[0].vertex),append(kodi_gui_sources[0].fragment);
+  source.insert(source.find('\n')+1,prefix);
+  bool ok=shader.LoadSource(name,prefix)&&shader.GetName()==name&&shader.GetSourceWithLineNumbers()==numbered(source);
+  ok=shader.AppendSource(part)&&ok;source+=append;
+  ok=(shader.GetSourceWithLineNumbers()==numbered(source)&&shader.GetName()==name+" "+part)&&ok;
+  ok=shader.InsertSource(part,"#version")&&ok;source.insert(0,append);
+  const auto names=name+" "+part+" "+part;
+  ok=(shader.GetSourceWithLineNumbers()==numbered(source)&&shader.GetName()==names)&&ok;
+  ok=!shader.LoadSource("kodi-gate-missing.glsl")&&ok;
+  ok=!shader.AppendSource("kodi-gate-missing.glsl")&&ok;
+  ok=!shader.InsertSource(part,"__kodi_gate_missing_location__")&&ok;
+  ok=!shader.LoadSource("../bad.glsl")&&ok;
+  ok=shader.LoadSource("")&&shader.AppendSource("")&&shader.InsertSource("","")&&ok;
+  return ok&&shader.GetName()==names&&shader.GetSourceWithLineNumbers()==numbered(source);
+}
+bool malformedProbe(bool fragment) {
+  GateProgram p;
+  const std::string bad="#version 150\nvoid main( {\n";
+  p.VertexShader()->SetSource(fragment?kodi_gui_sources[0].vertex:bad);
+  p.PixelShader()->SetSource(fragment?bad:kodi_gui_sources[0].fragment);
+  const bool failed=!p.CompileAndLink()&&!p.OK()&&!p.ProgramHandle()&&!p.Enable();
+  const bool freed=p.FreeChecked();
+  const bool ok=failed&&freed&&check("original invalid shader cleanup");
+  OSReport("KODI_SHADER_CLASS_INVALID stage=%s %s\n",fragment?"fragment":"vertex",ok?"PASS":"FAIL");
+  return ok;
 }
 // Compatibilita' stretta del profilo Wii U gx2gl 25fb142:
 // get_texture_format_info_impl(GL_RGBA) accetta soltanto GL_RGBA/UBYTE;
@@ -132,16 +187,19 @@ GLuint tex(GLint format,int w,int h,GLenum external,GLenum type,const void* byte
   return t;
 }
 struct Resources {
-  GLuint t0=0,t1=0,atlas=0,target=0,fbo=0,vbo=0,displayVbo=0,ebo=0,ebo8=0,vao=0,display=0;
-  void destroy() {
+  GLuint t0=0,t1=0,atlas=0,target=0,fbo=0,vbo=0,displayVbo=0,ebo=0,ebo8=0,vao=0;
+  std::unique_ptr<GateProgram> display;
+  bool destroy() {
     glUseProgram(0);
-    if(display) glDeleteProgram(display);
+    bool ok=true;
+    if(display) {ok=display->FreeChecked();display.reset();}
     glBindFramebuffer(GL_FRAMEBUFFER,0);
     if(fbo) glDeleteFramebuffers(1,&fbo);
     const GLuint textures[]={t0,t1,atlas,target};
     glDeleteTextures(4,textures);
     const GLuint buffers[]={vbo,displayVbo,ebo,ebo8}; glDeleteBuffers(4,buffers);
     if(vao) glDeleteVertexArrays(1,&vao);
+    return ok;
   }
   bool init() {
     // BGRA a righe con un pixel di padding: alcuni loader Kodi usano row length.
@@ -197,8 +255,10 @@ struct Resources {
            buffer(ebo8,GL_ELEMENT_ARRAY_BUFFER,strip,sizeof(strip),"bufferData strip u8");
   }
 };
-bool bind(GLuint p,unsigned mode,Resources& r,bool display=false) {
-  glUseProgram(p); glBindVertexArray(r.vao); glBindBuffer(GL_ARRAY_BUFFER,display?r.displayVbo:r.vbo);
+bool bind(GateProgram& original,unsigned mode,Resources& r,bool display=false) {
+  const GLuint p=original.ProgramHandle();
+  original.enableHook=[&]() {
+  glBindVertexArray(r.vao); glBindBuffer(GL_ARRAY_BUFFER,display?r.displayVbo:r.vbo);
   const char* attr[]={"m_attrpos","m_attrcord0","m_attrcord1","m_attrcol"};
   const GLint sizes[]={3,2,2,4};
   const size_t offsets[]={offsetof(Vertex,pos),offsetof(Vertex,uv0),offsetof(Vertex,uv1),offsetof(Vertex,col)};
@@ -227,17 +287,26 @@ bool bind(GLuint p,unsigned mode,Resources& r,bool display=false) {
   glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,r.t1);
   if(s1>=0) glUniform1i(s1,1);
   glActiveTexture(GL_TEXTURE0);
-  glValidateProgram(p); GLint valid=0; glGetProgramiv(p,GL_VALIDATE_STATUS,&valid);
-  if(!valid) {
-    char log[4096]{}; glGetProgramInfoLog(p,sizeof(log),nullptr,log);
+  return check("bind actual uniforms");
+  };
+  const unsigned enabledBefore=original.enabled;
+  const bool enabled=original.Enable();
+  original.enableHook={};
+  GLint valid=GL_FALSE,current=-1;
+  glGetProgramiv(p,GL_VALIDATE_STATUS,&valid);
+  glGetIntegerv(GL_CURRENT_PROGRAM,&current);
+  if(!enabled||original.enabled!=enabledBefore+1||valid!=GL_TRUE||current!=(GLint)p) {
+    char log[4096]{};glGetProgramInfoLog(p,sizeof(log),nullptr,log);
     OSReport("KODI_GL_VALIDATE_FAIL mode=%u %s\n",mode,log);
     return false;
   }
-  return check("bind");
+  return check("original Enable");
 }
-void unbind(GLuint p) {
+bool unbind(GateProgram& original) {
+  const GLuint p=original.ProgramHandle();
   const char* names[]={"m_attrpos","m_attrcord0","m_attrcord1","m_attrcol"};
   for(auto n:names) { GLint loc=glGetAttribLocation(p,n); if(loc>=0) glDisableVertexAttribArray(loc); }
+  return original.DisableChecked();
 }
 Pixel expected(unsigned mode,bool limited) {
   Pixel p=tint;
@@ -275,7 +344,7 @@ bool pixel(int x,int y,const Pixel& p,const char* label) {
            label,x,y,actual[0],actual[1],actual[2],actual[3],want[0],want[1],want[2],want[3],ok?"PASS":"FAIL");
   return ok;
 }
-bool draw(GLuint p,unsigned mode,bool limited,Resources& r) {
+bool draw(GateProgram& p,unsigned mode,bool limited,Resources& r) {
   glBindFramebuffer(GL_FRAMEBUFFER,r.fbo); glViewport(0,0,W,H);
   glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
   glDisable(GL_BLEND); glClearColor(background.c[0],background.c[1],background.c[2],background.c[3]);
@@ -295,8 +364,7 @@ bool draw(GLuint p,unsigned mode,bool limited,Resources& r) {
   ok=pixel(6,16,background,"outside_scissor")&&ok;
   ok=pixel(1,1,background,"outside_quad")&&ok;
   glDisable(GL_SCISSOR_TEST); glDisable(GL_BLEND);
-  unbind(p);
-  return ok;
+  return unbind(p)&&ok;
 }
 // Draw separato: nessuno scissor hardware. La geometria e gli UV sono
 // i risultati reali di CGraphicContext::ClipRect, non i valori attesi.
@@ -310,7 +378,7 @@ bool clipPixel(int x,int y,const char* label,const uint8_t expected[4]) {
     (unsigned)expected[0],(unsigned)expected[1],(unsigned)expected[2],(unsigned)expected[3],ok?"PASS":"FAIL");
   return ok;
 }
-bool drawSoftwareClip(GLuint p,Resources& r) {
+bool drawSoftwareClip(GateProgram& p,Resources& r) {
   CRect v,uv;
   if(!kodi_clip_gate::draw_geometry(v,uv))return false;
   const Vertex clipped[]={
@@ -338,7 +406,7 @@ bool drawSoftwareClip(GLuint p,Resources& r) {
     ok=clipPixel(8,16,"outside_left",outside)&&ok;
     ok=clipPixel(26,16,"outside_right",outside)&&ok;
   } else ok=false;
-  unbind(p);
+  ok=unbind(p)&&ok;
   // Ripristina la geometria originale prima di RGBA16/present.
   glBindBuffer(GL_ARRAY_BUFFER,r.vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(quad),quad,GL_STATIC_DRAW);
   return check("software clip restore quad")&&ok;
@@ -351,12 +419,11 @@ bool present(Resources& r) {
   glViewport(0,0,tv->surface.width,tv->surface.height);
   glDisable(GL_SCISSOR_TEST);glDisable(GL_BLEND);
   glClearColor(0.05f,0.12f,0.22f,1);glClear(GL_COLOR_BUFFER_BIT);
-  if(!bind(r.display,5,r,true)) return false;
+  if(!bind(*r.display,5,r,true)) {unbind(*r.display);return false;}
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,r.ebo8);
   glDrawElements(GL_TRIANGLE_STRIP,4,GL_UNSIGNED_BYTE,nullptr);
   glFinish(); bool ok=check("present draw");
-  unbind(r.display);
-  return ok && GX2GL_Present()==0;
+  return unbind(*r.display)&&ok&&GX2GL_Present()==0;
 }
 } // namespace
 
@@ -377,30 +444,38 @@ int main() {
   OSReport("KODI_GL_MATRIX_ORIGINAL_%s checks=12 failure=%u\n",matrixFailure?"FAIL":"PASS",matrixFailure);
   const unsigned clipFailure=kodi_clip_gate::probe();
   OSReport("KODI_CLIP_ORIGINAL_%s checks=%u failure=%u\n",clipFailure?"FAIL":"PASS",kodi_clip_gate::checks,clipFailure);
+  kodi_shader_platform::InitFileSystem();
+  const bool fileProbe=shaderFilesProbe();
+  OSReport("KODI_SHADER_CLASS_FILE_%s\n",fileProbe?"PASS":"FAIL");
+  const bool invalidVertex=malformedProbe(false),invalidFragment=malformedProbe(true);
   Resources r;
-  unsigned compiled=0,drawn=0,presented=0;
-  bool fbo16=false,clipDraw=false,ok=matrixFailure==0 && clipFailure==0 && r.init();
+  unsigned compiled=0,drawn=0,presented=0,released=0;
+  bool fbo16=false,clipDraw=false,ok=matrixFailure==0 && clipFailure==0 && fileProbe && invalidVertex && invalidFragment && kodi_shader_platform::ErrorCount()==0 && r.init();
   if(ok) {
     for(unsigned mode=0;mode<7;mode++) for(unsigned limited=0;limited<2;limited++) {
       if(!WHBProcIsRunning()||!ProcUIInForeground()) {ok=false;goto done;}
-      GLuint p=program(mode,limited!=0);
+      auto p=program(mode,limited!=0);
       if(!p) {OSReport("KODI_GL_VARIANT_FAIL mode=%u limited=%u\n",mode,limited);ok=false;continue;}
       ++compiled;
       OSReport("KODI_GL_SHADER_PASS mode=%u limited=%u\n",mode,limited);
-      if(draw(p,mode,limited!=0,r)) ++drawn;
+      if(draw(*p,mode,limited!=0,r)) ++drawn;
       else ok=false;
-      glUseProgram(0);
-      if(mode==5&&!limited) r.display=p; else glDeleteProgram(p);
+      if(mode==5&&!limited) r.display=std::move(p);
+      else {
+        const bool freed=p->FreeChecked();
+        OSReport("KODI_SHADER_CLASS_FREE mode=%u limited=%u %s\n",mode,limited,freed?"PASS":"FAIL");
+        if(freed)++released;else ok=false;
+      }
     }
     if(compiled==14) OSReport("KODI_GL_SHADERS_14_PASS\n");
     if(drawn==14) OSReport("KODI_GL_GUI_PIXELS_PASS\n");
     if(r.display) {
-      clipDraw=drawSoftwareClip(r.display,r);
+      clipDraw=drawSoftwareClip(*r.display,r);
       OSReport("KODI_CLIP_GPU_%s samples=4\n",clipDraw?"PASS":"FAIL");
       glBindTexture(GL_TEXTURE_2D,r.target);
       glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16,W,H,0,GL_RGBA,GL_SHORT,nullptr);
       fbo16=check("rgba16 alloc")&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
-          &&draw(r.display,5,false,r);
+          &&draw(*r.display,5,false,r);
       if(fbo16) OSReport("KODI_GL_FBO_RGBA16_PASS\n");
       if(ok&&fbo16&&clipDraw&&GX2GL_SetAutomaticDRCEnabled(1)==0) {
         while(presented<120&&WHBProcIsRunning()&&ProcUIInForeground()) {
@@ -413,12 +488,22 @@ done:
   ok=ok&&compiled==14&&drawn==14&&fbo16&&clipDraw&&presented==120;
   OSReport("KODI_GL_GATE_COUNTS compiled=%u drawn=%u rgba16=%u presents=%u\n",compiled,drawn,(unsigned)fbo16,presented);
   if(ProcUIInForeground()) {
-    r.destroy();ok=check("cleanup")&&ok;
+    if(r.display) {
+      const bool freed=r.display->FreeChecked();
+      OSReport("KODI_SHADER_CLASS_FREE mode=5 limited=0 %s\n",freed?"PASS":"FAIL");
+      if(freed)++released;else ok=false;
+      r.display.reset();
+    }
+    ok=r.destroy()&&check("cleanup")&&ok;
     GX2GL_DeleteContext(context);
     OSReport("KODI_GL_CLEANUP_COMPLETED\n");
   } else {
-    GX2GL_DeleteContext(context);ok=false;
+    r.display.reset();GX2GL_DeleteContext(context);ok=false;
   }
+  kodi_shader_platform::ShutdownFileSystem();
+  const bool classOK=compiled==14&&released==14&&kodi_shader_platform::ErrorCount()==0;
+  OSReport("KODI_SHADER_CLASS_%s compiled=%u released=%u gl_errors=%u\n",classOK?"PASS":"FAIL",compiled,released,kodi_shader_platform::ErrorCount());
+  ok=ok&&classOK;
   WHBProcShutdown();
   OSReport("KODI_GL_GATE_%s rc=%d (physical display and HOME resume not verified)\n",ok?"PASS":"FAIL",ok?0:1);
   return ok?0:1;
