@@ -20,24 +20,7 @@ require_pin "$kodi" a3a448d26b8d560a65655dab2cd122994dc4e146
 require_pin "$gx" 25fb14263e510e44e42ee523c5619dbfd0cd866e
 require_pin "$cafe" fc444366ecf038914385e88dc2cc7903ef058a67
 python3 "$root/provider_trace.py" "$cafe" "$gx" "$build/provider-trace.json"
-(
-  cd "$cafe"
-  # La cache non può appartenere a un altro compiler/pin/configurazione.
-  fingerprint="$(printf '%s\n' "$(git rev-parse HEAD)" "$(powerpc-eabi-gcc --version)" "$(meson --version)" 'cafe-wiiu-static-r600-release-v2-provider-trace' "$(sha256sum "$build/provider-trace.json" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1)"
-  if [[ -f build-cafe/build.ninja ]]; then
-    [[ -f build-cafe/kodi-build-fingerprint && "$(cat build-cafe/kodi-build-fingerprint)" == "$fingerprint" ]] || {
-      echo "build-cafe preesistente con provenance non verificabile: usare checkout pulito" >&2; exit 1;
-    }
-  else
-    bash cafecompiler/meson-cross.sh wiiu ppccross-ci build-cafe \
-      -Dtools= -Dgallium-drivers=r600 -Dvulkan-drivers= \
-      -Dglx=disabled -Degl=disabled -Dplatforms= -Dllvm=disabled \
-      -Db_sanitize=none -Db_lundef=false -Db_staticpic=false -Db_lto=false \
-      --buildtype=release
-    printf '%s\n' "$fingerprint" > build-cafe/kodi-build-fingerprint
-  fi
-  ninja -j "${CMAKE_BUILD_PARALLEL_LEVEL:-2}" -C build-cafe cafecompiler/libcafeglsl.a
-)
+bash "$root/build_cafeglsl.sh" "$cafe" "$build" "$root"
 cmake -S "$root" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -67,4 +50,15 @@ cmake -S "$root" -B "$build" -G Ninja \
   -isystem "$build/graphic-context-source" -I"$gx/include" -I"$root/source" \
   -fsyntax-only "$build/real-shader-source/rendering/gl/GLShader.cpp" \
   "$root/source/real_shader_platform.cpp" "$root/source/real_shader_probe.cpp"
+# Sintassi dei TU originali Texture e corpo DrawQuad sui veri header.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -Wall -Wextra -Werror -DHAS_GL -DTARGET_WIIU -DTARGET_POSIX \
+  -I"$build/texture-source" -I"$build/real-shader-source" -I"$build/shader-class-source" \
+  -I"$build/matrix-source" -isystem "$build/graphic-context-source" -I"$gx/include" -I"$root/source" \
+  -fsyntax-only "$build/texture-source/guilib/Texture.cpp" "$build/texture-source/guilib/TextureGL.cpp" \
+  "$build/texture-source/platform/linux/MemUtils.cpp" "$build/texture-source/guilib/GUITextureGL.cpp" \
+  "$build/texture-source/utils/GLUtils.cpp" "$root/source/texture_platform.cpp" "$root/source/texture_probe.cpp"
 cmake --build "$build"
+# Il risultato statico viene preparato per la cache solo dopo la build nativa riuscita.
+if [[ -n "${KODI_CAFEGLSL_CACHE_DIR:-}" ]]; then
+  python3 "$root/cafeglsl_cache.py" package "$KODI_CAFEGLSL_CACHE_DIR" "$KODI_CAFEGLSL_KEY_FILE" "$cafe/build-cafe/cafecompiler/libcafeglsl.a"
+fi

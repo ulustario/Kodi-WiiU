@@ -102,11 +102,31 @@ target_include_directories(kodi_original_real_shader PUBLIC
     "${CMAKE_BINARY_DIR}/real-shader-source" "${CMAKE_CURRENT_SOURCE_DIR}/source")
 target_link_libraries(kodi_original_real_shader PUBLIC kodi_original_matrix
     kodi_original_graphic_context kodi_original_shader_class gl33_gx2_core)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/original_texture.py"
+                "${KODI_ROOT}" "${CMAKE_BINARY_DIR}/texture-source"
+                "${CMAKE_BINARY_DIR}/original-texture.sha256"
+                "${CMAKE_BINARY_DIR}/staged-texture.sha256"
+                RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Staging Texture Kodi originale fallito")
+endif()
+add_library(kodi_original_texture STATIC
+    "${CMAKE_BINARY_DIR}/texture-source/guilib/Texture.cpp"
+    "${CMAKE_BINARY_DIR}/texture-source/guilib/TextureGL.cpp"
+    "${CMAKE_BINARY_DIR}/texture-source/platform/linux/MemUtils.cpp"
+    "${CMAKE_BINARY_DIR}/texture-source/guilib/GUITextureGL.cpp"
+    "${CMAKE_BINARY_DIR}/texture-source/utils/GLUtils.cpp"
+    source/texture_platform.cpp source/texture_probe.cpp)
+target_compile_features(kodi_original_texture PUBLIC cxx_std_17)
+target_compile_options(kodi_original_texture PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+target_include_directories(kodi_original_texture PUBLIC
+    "${CMAKE_BINARY_DIR}/texture-source" "${CMAKE_CURRENT_SOURCE_DIR}/source")
+target_link_libraries(kodi_original_texture PUBLIC kodi_original_real_shader)
 add_executable(kodi-wiiu-gl-gate source/main.cpp)
 target_compile_features(kodi-wiiu-gl-gate PRIVATE cxx_std_17)
 target_compile_options(kodi-wiiu-gl-gate PRIVATE -Wall -Wextra -Werror)
 target_include_directories(kodi-wiiu-gl-gate PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_original_graphic_context kodi_original_shader_class kodi_original_real_shader gl33_gx2_core wut m)
+target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_original_graphic_context kodi_original_shader_class kodi_original_real_shader kodi_original_texture gl33_gx2_core wut m)
 target_link_options(kodi-wiiu-gl-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/gl-gate.map")
 wut_create_rpx(kodi-wiiu-gl-gate)
 wut_create_wuhb(kodi-wiiu-gl-gate

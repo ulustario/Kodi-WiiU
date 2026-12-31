@@ -40,6 +40,16 @@ jobs:
             xbmc/guilib/Shader.h
             xbmc/rendering/gl/GLShader.cpp
             xbmc/rendering/gl/GLShader.h
+            xbmc/guilib/Texture.cpp
+            xbmc/guilib/Texture.h
+            xbmc/guilib/TextureGL.cpp
+            xbmc/guilib/TextureGL.h
+            xbmc/guilib/TextureFormats.h
+            xbmc/platform/linux/MemUtils.cpp
+            xbmc/utils/MemUtils.h
+            xbmc/guilib/GUITextureGL.cpp
+            xbmc/utils/GLUtils.cpp
+            xbmc/utils/GLUtils.h
             xbmc/windowing/GraphicContext.cpp
             xbmc/windowing/GraphicContext.h
             xbmc/windowing/Resolution.cpp
@@ -120,13 +130,30 @@ jobs:
             'https://github.com/vbarros22/gx2gl/tree/25fb14263e510e44e42ee523c5619dbfd0cd866e' \
             'https://github.com/vbarros22/CafeGLSL/tree/fc444366ecf038914385e88dc2cc7903ef058a67' \
             "https://github.com/ulustario/Kodi-WiiU/tree/$GITHUB_SHA" > "$out/source-pins.txt"
+      - name: Compute exact minimal CafeGLSL cache key
+        id: cafe_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gate-gl/cafeglsl_cache.py self-test
+          proof="$RUNNER_TEMP/cafe-static-key.json"
+          key="$(python3 gate-gl/cafeglsl_cache.py key sources/cafeglsl gate-gl "$proof")"
+          [[ "$key" =~ ^cafe-wiiu-static-v1-[0-9a-f]{64}$ ]]
+          printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+          printf 'KODI_CAFEGLSL_KEY_FILE=%s\nKODI_CAFEGLSL_CACHE_DIR=%s/cafe-static-cache\n' "$proof" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Restore only the pinned CafeGLSL static archive
+        id: cafe_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cafe-static-cache
+          key: ${{ steps.cafe_key.outputs.key }}
       - name: Build exact Kodi GUI GL native RPX (no emulator)
         shell: bash
         run: |
           set -euo pipefail
           out="$GITHUB_WORKSPACE/artifacts/gl-gate"
           mkdir -p "$out"
-          # Limiti espliciti in RAM/CPU; questo primo gate non persiste il build Mesa.
+          # Limiti espliciti in RAM/CPU; cache soltanto archivio statico verificato.
           export CMAKE_BUILD_PARALLEL_LEVEL=2
           bash gate-gl/build.sh sources/kodi sources/gx2gl sources/cafeglsl build/gl-gate 2>&1 | tee "$out/build.log"
           mapfile -t output_files < build/gl-gate/gl-gate-files.txt
@@ -135,7 +162,7 @@ jobs:
           "$DEVKITPPC/bin/powerpc-eabi-readelf" -h -S "${output_files[0]}" > "$out/elf-readelf.txt"
           cp "${output_files[1]}" "$out/kodi-wiiu-gl-gate.rpx"
           cp "${output_files[2]}" "$out/kodi-wiiu-gl-gate.wuhb"
-          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 build/gl-gate/original-real-shader.sha256 build/gl-gate/staged-real-shader.sha256 "$out/"
+          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 build/gl-gate/original-real-shader.sha256 build/gl-gate/staged-real-shader.sha256 build/gl-gate/original-texture.sha256 build/gl-gate/staged-texture.sha256 "$out/"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_matrix.a > "$out/original-matrix-nm.txt"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CMatrixGL::|glMatrixProject|glMatrixModview' > "$out/linked-matrix-nm.txt"
           grep -F 'CMatrixGL::MultMatrixf' "$out/linked-matrix-nm.txt"
@@ -156,6 +183,14 @@ jobs:
           grep -F 'CGLShader::OnEnabled' "$out/linked-real-shader-nm.txt"
           grep -F 'CGLShader::Free' "$out/linked-real-shader-nm.txt"
           grep -F 'CGraphicContext::GetGUIMatrix' "$out/linked-real-shader-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_texture.a > "$out/original-texture-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CTexture::|CGLTexture::|kodi_texture_platform::|kodi_texture_probe::Run|KODI::MEMORY::Aligned(Malloc|Free)|posix_memalign|GetChannelFromARGB' > "$out/linked-texture-nm.txt"
+          grep -F 'CTexture::LoadFromMemory' "$out/linked-texture-nm.txt"
+          grep -F 'CGLTexture::LoadToGPU' "$out/linked-texture-nm.txt"
+          grep -F 'KODI::MEMORY::AlignedMalloc' "$out/linked-texture-nm.txt"
+          grep -F 'kodi_texture_platform::DrawQuadOriginalBody' "$out/linked-texture-nm.txt"
+          grep -F 'kodi_texture_platform::ReleaseHwTexture' "$out/linked-texture-nm.txt"
+          grep -F 'kodi_texture_platform::FlushReleases' "$out/linked-texture-nm.txt"
           # I nove file GPL reali, non asset proprietari; stessi hash dell'header.
           (cd sources/kodi && sha256sum --check "$out/original-gui-shaders.sha256")
           while read -r sha path; do
@@ -166,6 +201,25 @@ jobs:
           (cd "$out" && sha256sum kodi-wiiu-gl-gate.rpx kodi-wiiu-gl-gate.wuhb > SHA256SUMS)
           du -sk sources/cafeglsl/build-cafe build/gl-gate | tee "$out/build-size-kib.txt"
           echo "KODI_WIIU_GL_BUILD_PASS (native execution not tested)"
+      - name: Verify the minimal cache after the legitimate native build
+        id: cafe_ready
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f "$KODI_CAFEGLSL_CACHE_DIR/libcafeglsl.a" && -f "$KODI_CAFEGLSL_CACHE_DIR/manifest.json" ]] &&
+             python3 gate-gl/cafeglsl_cache.py verify "$KODI_CAFEGLSL_CACHE_DIR" "$KODI_CAFEGLSL_KEY_FILE" | tee artifacts/gl-gate/cafe-cache-proof.txt; then
+            cp "$KODI_CAFEGLSL_CACHE_DIR/manifest.json" artifacts/gl-gate/cafe-cache-manifest.json
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save verified static archive, never the temporary Mesa build
+        if: success() && steps.cafe_cache.outputs.cache-hit != 'true' && steps.cafe_ready.outputs.ready == 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cafe-static-cache
+          key: ${{ steps.cafe_key.outputs.key }}
       - name: Publish GL gate and diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

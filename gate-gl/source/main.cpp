@@ -24,6 +24,7 @@
 #include "guilib/Shader.h"
 #include "shader_platform.hpp"
 #include "real_shader_probe.hpp"
+#include "texture_probe.hpp"
 
 namespace {
 constexpr int W=32,H=32;
@@ -486,6 +487,17 @@ int main() {
       OSReport("KODI_REAL_SHADER_%s rotation_rejected=%u freed=%u\n",realShader.pass?"PASS":"FAIL",
         (unsigned)realShader.rotationRejected,(unsigned)realShader.freed);
       ok=realShader.pass&&ok;
+      // Texture Kodi originale e corpo DrawQuad originale selezionato.
+      const auto texture=kodi_texture_probe::Run(r.fbo);
+      OSReport("KODI_ORIGINAL_TEXTURE_CPU width=%u height=%u pitch=%u aligned=%u padding=%u source_unchanged=%u\n",
+        texture.width,texture.height,texture.pitch,(unsigned)texture.aligned,(unsigned)texture.padding,(unsigned)texture.sourceUnchanged);
+      for(const auto& sample:texture.samples)
+        OSReport("KODI_ORIGINAL_TEXTURE_PIXEL xy=%d,%d got=%u,%u,%u,%u\n",sample.x,sample.y,
+          (unsigned)sample.got[0],(unsigned)sample.got[1],(unsigned)sample.got[2],(unsigned)sample.got[3]);
+      OSReport("KODI_ORIGINAL_TEXTURE_%s retained=%u released=%u reused=%u deferred=%u flushed=%u freed=%u\n",
+        texture.pass?"PASS":"FAIL",(unsigned)texture.retained,(unsigned)texture.released,(unsigned)texture.reused,
+        (unsigned)texture.deferred,(unsigned)texture.flushed,(unsigned)texture.freed);
+      ok=texture.pass&&ok;
       glBindTexture(GL_TEXTURE_2D,r.target);
       glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16,W,H,0,GL_RGBA,GL_SHORT,nullptr);
       fbo16=check("rgba16 alloc")&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE
