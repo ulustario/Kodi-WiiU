@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -16,10 +17,10 @@ spec=importlib.util.spec_from_file_location("strict_gl",
 gl=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gl)
 
-# TitleId dal vero RPX fb4ce48f: CafeSystem.cpp generateHashFromRawRPXData.
-TITLE="ffffffff6f170861"
-SOURCE="fb4ce48f88b03000345539d7dd42dca8e5056395"
-RPX_SHA="f8752e4f33f683437a7ac25c6ded677bdc14735c5392a51861a6ea33bfcfe21b"
+# TitleId dal vero RPX 6fd7c9fe: CafeSystem.cpp generateHashFromRawRPXData.
+TITLE="ffffffffa4805f1f"
+SOURCE="6fd7c9fe2cafbafcdd4f9fe0037f1d9083081ba0"
+RPX_SHA="df4b8f08a05f8f2b483fb2f4abe74118ddd7d677415e540c3e75ccbb6bf35edb"
 # Cemu v2.6, a6fb0a48: PPCRecompiler.cpp:489-500 ritorna prima
 # dell'inizializzazione se il flag è attivo (ppcRecompilerEnabled=false).
 # CafeSystem.cpp:798-838 non carica profili in modalità RPX standalone.
@@ -71,7 +72,7 @@ def verify_artifact(artifact):
     # modificarne il pin storico (che attiverebbe un secondo workflow).
     p=artifact/"kodi-wiiu-gl-gate.rpx"
     data=p.read_bytes()
-    if len(data)!=3359969 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
+    if len(data)!=3367017 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
         raise ValueError("RPX non corrispondente al build fissato")
     if gl.gate.hash_file(p)!=RPX_SHA or (artifact/"SHA256SUMS").read_text().splitlines().count(RPX_SHA+"  "+p.name)!=1:
         raise ValueError("SHA RPX diversa dal pin esterno")
@@ -90,7 +91,9 @@ def verify_artifact(artifact):
         ("original-graphic-context.sha256","c4c418422afbd2086a537828ec51001d0fd1230bc2c83dd4089a36f287211c42"),
         ("staged-graphic-context.sha256","9c8100e56220f15f03bb90c8fc856a275588d3335c4f69553705c4e440a8da7a"),
         ("original-shader-class.sha256","066b0d64a1db7b92ffc0698bb6d7df922aa0b82e50cb63222d6e6d3eadd98ae6"),
-        ("staged-shader-class.sha256","0bf21f6db1a1cd2fbdca6673c44a9423f7748d4a9711e06f67321445f0dfc3db")]:
+        ("staged-shader-class.sha256","0bf21f6db1a1cd2fbdca6673c44a9423f7748d4a9711e06f67321445f0dfc3db"),
+        ("original-real-shader.sha256","9c846561645d54ac2d86df4dbeecaef63f4db1202a78c493475a8d42da3c86b3"),
+        ("staged-real-shader.sha256","6a0ec4e53ff51a4fe9780915a44c92a2261958ddd4722caee3978756677d85f1")]:
         if gl.gate.hash_file(artifact/path)!=expected:raise ValueError("Manifest GraphicContext/provider incoerente: "+path)
     for path,names in [
       ("linked-matrix-nm.txt",("CMatrixGL::MultMatrixf","CMatrixGL::Project","glMatrixProject","glMatrixModview")),
@@ -99,7 +102,10 @@ def verify_artifact(artifact):
       ("linked-shader-class-nm.txt",("CGLSLShaderProgram::CompileAndLink","CGLSLShaderProgram::Enable",
          "CGLSLShaderProgram::Disable","CGLSLShaderProgram::Free","CShader::LoadSource",
          "CShader::AppendSource","CShader::InsertSource","CShader::GetSourceWithLineNumbers",
-         "kodi_shader_platform::ReadShaderFile","FSAddClient","FSOpenFile","FSReadFile","FSCloseFile","FSDelClient"))]:
+         "kodi_shader_platform::ReadShaderFile","FSAddClient","FSOpenFile","FSReadFile","FSCloseFile","FSDelClient")),
+      ("linked-real-shader-nm.txt",("CGLShader::OnCompiledAndLinked","CGLShader::OnEnabled",
+        "CGLShader::Free","CGraphicContext::GetGUIMatrix","kodi_real_shader_platform::GuiMatrix",
+        "kodi_real_shader_platform::GetViewPort","kodi_real_shader_probe::Run"))]:
         symbols=(artifact/path).read_text()
         if not all(name in symbols for name in names):raise ValueError("Oggetto originale non presente nel link: "+path)
     # La directory content deve contenere esattamente i nove sorgenti fissati,
@@ -210,6 +216,53 @@ def shader_class_self_test():
     assert not verify_shader_class(lines(wrong))
     assert not verify_shader_class("\n".join(sample))
 
+REAL_FACTORS=re.compile(r"KODI_REAL_SHADER_FACTORS enabled=1 clip=1 x=(-?\d+\.\d+) xoff=(-?\d+\.\d+) y=(-?\d+\.\d+) yoff=(-?\d+\.\d+)")
+REAL_SCISSOR="KODI_REAL_SHADER_SCISSOR x=12 y=11 w=12 h=12"
+REAL_PIXEL=re.compile(r"KODI_REAL_SHADER_PIXEL xy=(\d+),(\d+) got=(\d+),(\d+),(\d+),(\d+)")
+REAL_EXPECTED=[
+    (17,15,(96,160,224,192)),(10,15,(26,51,77,102)),
+    (25,15,(26,51,77,102)),(17,9,(26,51,77,102)),(17,24,(26,51,77,102))]
+REAL_PASS="KODI_REAL_SHADER_PASS rotation_rejected=1 freed=1"
+
+def verify_real_shader(log):
+    markers=[line.split("[OSConsole] ",1)[1].strip()
+             for line in log.splitlines() if "[OSConsole] " in line]
+    real=[(i,m) for i,m in enumerate(markers) if m.startswith("KODI_REAL_SHADER_")]
+    if len(real)!=8 or real[1][1]!=REAL_SCISSOR or real[-1][1]!=REAL_PASS:return False
+    try:
+        if not markers.index(CLIP_GPU)<real[0][0]<real[-1][0]<markers.index("KODI_GL_FBO_RGBA16_PASS"):
+            return False
+    except ValueError:return False
+    factors=REAL_FACTORS.fullmatch(real[0][1])
+    if not factors:return False
+    for value,expected in zip(map(float,factors.groups()),(12,17.5,15,14.75)):
+        if not math.isfinite(value) or abs(value-expected)>0.001:return False
+    for (_,line),(x,y,reference) in zip(real[2:-1],REAL_EXPECTED):
+        p=REAL_PIXEL.fullmatch(line)
+        if not p:return False
+        xx,yy,*got=map(int,p.groups())
+        if (xx,yy)!=(x,y) or any(v<0 or v>255 for v in got):return False
+        if any(abs(a-b)>3 for a,b in zip(got,reference)):return False
+    return True
+
+def real_shader_self_test():
+    sample=[CLIP_GPU,"KODI_REAL_SHADER_FACTORS enabled=1 clip=1 x=12.000 xoff=17.500 y=15.000 yoff=14.750",REAL_SCISSOR]
+    for x,y,got in REAL_EXPECTED:sample.append(f"KODI_REAL_SHADER_PIXEL xy={x},{y} got="+",".join(map(str,got)))
+    sample.extend([REAL_PASS,"KODI_GL_FBO_RGBA16_PASS"])
+    def lines(markers):return "\n".join("[00] [OSConsole] "+m for m in markers)
+    assert verify_real_shader(lines(sample))
+    for i in range(len(sample)):assert not verify_real_shader(lines(sample[:i]+sample[i+1:]))
+    wrong=list(sample);wrong[1]=wrong[1].replace("x=12.000","x=13.000")
+    assert not verify_real_shader(lines(wrong))
+    wrong=list(sample);wrong[2]=wrong[2].replace("x=12","x=13")
+    assert not verify_real_shader(lines(wrong))
+    wrong=list(sample);wrong[3]=wrong[3].replace("96,160,224,192","0,0,0,0")
+    assert not verify_real_shader(lines(wrong))
+    wrong=list(sample);wrong[4],wrong[5]=wrong[5],wrong[4]
+    assert not verify_real_shader(lines(wrong))
+    wrong=list(sample);wrong[-2]=wrong[-2].replace("freed=1","freed=0")
+    assert not verify_real_shader(lines(wrong))
+
 def clip_self_test():
     sample=[gl.MATRIX_PASS,CLIP_CPU,"KODI_GL_SHADER_PASS mode=0 limited=0","KODI_GL_GUI_PIXELS_PASS"]
     for name,x,y,expected in CLIP_EXPECTED:
@@ -236,6 +289,7 @@ def main():
         gl.self_test()
         clip_self_test()
         shader_class_self_test()
+        real_shader_self_test()
         guest="[00] [OSConsole] KODI_GL_CONTEXT max_texture=8192 version=3.3"
         assert verify_mode("[00] "+DISABLED+"\n[00] CPU-Mode: 3\n"+guest)
         assert not verify_mode("[00] CPU-Mode: 0 (gameprofile)\n"+guest)
@@ -246,7 +300,7 @@ def main():
         return
     if not all((a.cemu,a.artifact,a.output,a.source,a.rpx_sha)):parser.error("specificare pin e directory")
     if a.source!=SOURCE or a.rpx_sha!=RPX_SHA:
-        raise ValueError("Il controllo richiede esattamente il nuovo RPX Shader originale")
+        raise ValueError("Il controllo richiede esattamente il nuovo RPX CGLShader originale")
     cemu=a.cemu.resolve()
     if cemu.stat().st_size!=gl.gate.CEMU_BYTES or gl.gate.hash_file(cemu)!=gl.gate.CEMU_SHA:
         raise ValueError("AppImage non verificata")
@@ -278,12 +332,15 @@ def main():
     title_ok=("Generated placeholder TitleId: "+TITLE) in log
     clip_ok=verify_clip(log)
     shader_ok=verify_shader_class(log)
+    real_ok=verify_real_shader(log)
     result.update(interpreter_mode_verified=mode_ok,expected_title_verified=title_ok,graphic_context_verified=clip_ok,
-                  shader_class_verified=shader_ok)
+                  shader_class_verified=shader_ok,original_gui_shader_verified=real_ok)
     if clip_ok:result.update(graphic_context_checks=14,software_clip_pixel_checks=4)
     if shader_ok:result.update(original_shader_compiled=14,original_shader_released=14,original_shader_invalid_checks=2,original_shader_roundtrip_checks=28,
                                shader_file_lifecycle_verified=True)
-    passed=result["status"]=="GUEST_CORE_PASS" and mode_ok and title_ok and clip_ok and shader_ok
+    if real_ok:result.update(original_gui_shader_hardware_clip_verified=True,
+                             original_gui_shader_rotation_rejected=True,original_gui_shader_pixel_checks=5)
+    passed=result["status"]=="GUEST_CORE_PASS" and mode_ok and title_ok and clip_ok and shader_ok and real_ok
     outcome={"release":"v2.6","cemu_sha256":gl.gate.CEMU_SHA,"rpx_sha256":RPX_SHA,
              "source":SOURCE,"interpreter_reference_run":52957113538,
              "attempts":[result],"gui_gl_interpreter_pass":passed,
