@@ -217,14 +217,60 @@ bool allocation_probe(const char *phase, bool full)
     }
     OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s deque_destroyed\n",phase);
 
+    // Le operazioni del precedente lock gate erano prevalentemente
+    // load/store. Qui eseguiamo veri RMW PPC allineati e controllati.
+    alignas(32) std::atomic<int> count{1};
+    static_assert(std::atomic<int>::is_always_lock_free,"RMW PPC32 richiesto");
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s atomic_fetch_add\n",phase);
+    int prior=count.fetch_add(1,std::memory_order_seq_cst);
+    if(prior!=1||count.load()!=2)return false;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s atomic_add_done\n",phase);
+    int expected=2;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s atomic_cas\n",phase);
+    if(!count.compare_exchange_strong(expected,3,std::memory_order_seq_cst)||count.load()!=3)return false;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s atomic_cas_done\n",phase);
+    expected=2;
+    if(count.compare_exchange_strong(expected,4,std::memory_order_seq_cst)||expected!=3)return false;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s atomic_fetch_sub\n",phase);
+    if(count.fetch_sub(2,std::memory_order_seq_cst)!=3||count.load()!=1)return false;
+    OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s atomic_sub_done\n",phase);
+
     OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_construct\n",phase);
     {
         auto shared=std::make_shared<int>(42);
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_construct_done\n",phase);
+        if(!shared||*shared!=42)return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s strong_get_done\n",phase);
+        if(shared.use_count()!=1)return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s strong_count_done\n",phase);
+        {
+            OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s strong_copy\n",phase);
+            auto copy=shared;
+            OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s strong_copy_done\n",phase);
+            if(copy.get()!=shared.get()||shared.use_count()!=2)return false;
+        }
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s strong_copy_destroyed\n",phase);
+        if(shared.use_count()!=1)return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_construct\n",phase);
         std::weak_ptr<int> weak=shared;
-        if(!shared||*shared!=42||weak.expired())return false;
-        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_created\n",phase);
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_construct_done\n",phase);
+        if(weak.expired()||weak.use_count()!=1)return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_count_done\n",phase);
+        {
+            OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_lock\n",phase);
+            auto held=weak.lock();
+            OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_lock_done\n",phase);
+            if(!held||*held!=42||held.get()!=shared.get()||held.use_count()!=2)return false;
+        }
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_lock_destroyed\n",phase);
+        if(shared.use_count()!=1)return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_reset\n",phase);
         shared.reset();
-        if(!weak.expired())return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_reset_done\n",phase);
+        if(!weak.expired()||weak.use_count()!=0||weak.lock())return false;
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_reset\n",phase);
+        weak.reset();
+        OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s weak_reset_done\n",phase);
     }
     OSReport("KODI_BUFFER_TRACE alloc_probe phase=%s shared_destroyed\n",phase);
     return true;
