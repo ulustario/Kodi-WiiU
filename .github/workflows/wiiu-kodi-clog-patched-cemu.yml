@@ -22,10 +22,10 @@ jobs:
           - mode: interp
             seconds: 600
     env:
-      NATIVE_RUN: '52978577575'
-      NATIVE_ARTIFACT: '18334478588'
-      NATIVE_DIGEST: 'sha256:b0b269f091ad80b47132f791bb16e02c2ed38794b01b8e87e54873e2aaa89a86'
-      NATIVE_SHA: 'fcc9727ee790a3ca49f53e1ce1f0b3d11fa8afbb'
+      NATIVE_RUN: '52979485102'
+      NATIVE_ARTIFACT: '18334893998'
+      NATIVE_DIGEST: 'sha256:28bc9f90f9889f12a2fb52ffceb5f6d3ce70779db47ef280fb6d853cf3f0194a'
+      NATIVE_SHA: 'f78a06a1660eaa1e3d53362f027fff8afce9615f'
       PROBE_RUN: '52970184854'
       PROBE_SHA: '65b843537e458d2c490b1358cc0a4e088ce6e811'
       CEMU_SHA: '0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8'
@@ -58,7 +58,7 @@ jobs:
           name: wiiu-kodi-clog-gate
           path: ${{ runner.temp }}/clog-input
           repository: ${{ github.repository }}
-          run-id: '52978577575'
+          run-id: '52979485102'
           github-token: ${{ github.token }}
       - name: Install same experimental runtime ABI dependencies
         run: bash ci/cemu-patched/install_deps.sh
@@ -68,7 +68,7 @@ jobs:
           chmod 755 "$RUNNER_TEMP/cemu-patched/Cemu"
           ldd "$RUNNER_TEMP/cemu-patched/Cemu" | tee /tmp/cemu-patched-clog-ldd.txt
           ! grep -q 'not found' /tmp/cemu-patched-clog-ldd.txt
-      - name: Observe unchanged platform eight plus CLog twelve exact raw lines and actual exit, exact mode
+      - name: Observe unchanged platform eight plus CLog thirteen logical lines, exact raw chunks and actual exit
         run: |
           ulimit -c 0
           xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
