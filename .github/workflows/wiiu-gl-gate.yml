@@ -120,7 +120,7 @@ jobs:
           "$DEVKITPPC/bin/powerpc-eabi-readelf" -h -S "${output_files[0]}" > "$out/elf-readelf.txt"
           cp "${output_files[1]}" "$out/kodi-wiiu-gl-gate.rpx"
           cp "${output_files[2]}" "$out/kodi-wiiu-gl-gate.wuhb"
-          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 "$out/"
+          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json "$out/"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_matrix.a > "$out/original-matrix-nm.txt"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CMatrixGL::|glMatrixProject|glMatrixModview' > "$out/linked-matrix-nm.txt"
           grep -F 'CMatrixGL::MultMatrixf' "$out/linked-matrix-nm.txt"
