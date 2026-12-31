@@ -1,0 +1,107 @@
+name: Wii U PPC conditional trap probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'gate-trap/**'
+      - 'ci/cemu-trap/**'
+      - '.github/workflows/wiiu-cemu-trap-probe.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile isolated PPC instructions and verify disassembly
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/trap-build
+          bash gate-trap/build.sh build/gate-trap artifacts/trap-build 2>&1 | tee artifacts/trap-build/build.log
+      - name: Upload native microprobes and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-trap-build
+          path: artifacts/trap-build/
+          if-no-files-found: warn
+          retention-days: 7
+  cemu:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [control, tw, twi]
+        mode: [jit, interp]
+    env:
+      CEMU_URL: https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage
+      CEMU_SHA: 0c20c4aeb800bb13d9bab9474ef45a6f8fcde6402cad9b32ac2a1bbd03186313
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test strict oracle and setup cache path
+        run: |
+          set -euo pipefail
+          printf 'CEMU_FILE=%s/cemu-cache/Cemu-2.6-x86_64.AppImage\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          mkdir -p artifacts/trap-cemu
+          python3 -B ci/cemu-trap/test_probe.py
+      - name: Restore official pinned Cemu package
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ env.CEMU_FILE }}
+          key: cemu-linux-x64-v2.6-sha256-${{ env.CEMU_SHA }}
+      - name: Verify Cemu even on cache hit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$CEMU_FILE")"
+          if [[ ! -f "$CEMU_FILE" ]]; then
+            curl --fail --location --retry 3 "$CEMU_URL" -o "$CEMU_FILE.part"
+            mv "$CEMU_FILE.part" "$CEMU_FILE"
+          fi
+          [[ "$(stat -c %s "$CEMU_FILE")" == 61423960 ]]
+          printf '%s  %s\n' "$CEMU_SHA" "$CEMU_FILE" | sha256sum --check
+          chmod 755 "$CEMU_FILE"
+      - name: Save official Cemu before any diagnostic failure
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ env.CEMU_FILE }}
+          key: cemu-linux-x64-v2.6-sha256-${{ env.CEMU_SHA }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-trap-build
+          path: ${{ runner.temp }}/trap-input
+      - name: Install software display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth \
+            mesa-vulkan-drivers vulkan-tools mesa-utils libgl1-mesa-dri libgl1 libegl1 \
+            libopengl0 libglu1-mesa libwayland-egl1 libbluetooth3 \
+            libgtk-3-0t64 libasound2t64 libpulse0 pulseaudio pulseaudio-utils
+      - name: Observe actual instruction advancement and exit
+        run: |
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/cemu-trap/probe.py --cemu "$CEMU_FILE" \
+            --artifact "$RUNNER_TEMP/trap-input" --source "$GITHUB_SHA" \
+            --case "${{ matrix.case }}" --mode "${{ matrix.mode }}" --output artifacts/trap-cemu
+      - name: Preserve exact diagnostics also on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-trap-${{ matrix.case }}-${{ matrix.mode }}
+          path: artifacts/trap-cemu/
+          if-no-files-found: warn
+          retention-days: 7
