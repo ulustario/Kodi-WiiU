@@ -45,6 +45,22 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/ori
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Staging matrice originale fallito")
 endif()
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/original_graphic_context.py"
+                "${KODI_ROOT}" "${CMAKE_BINARY_DIR}/graphic-context-source"
+                "${CMAKE_BINARY_DIR}/original-graphic-context.sha256"
+                "${CMAKE_BINARY_DIR}/staged-graphic-context.sha256"
+                RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Staging GraphicContext originale fallito")
+endif()
+add_library(kodi_original_graphic_context STATIC
+    "${CMAKE_BINARY_DIR}/graphic-context-source/windowing/GraphicContext.cpp"
+    "${CMAKE_BINARY_DIR}/graphic-context-source/windowing/Resolution.cpp"
+    "${CMAKE_BINARY_DIR}/graphic-context-source/platform/posix/threads/RecursiveMutex.cpp")
+target_compile_features(kodi_original_graphic_context PUBLIC cxx_std_17)
+target_compile_definitions(kodi_original_graphic_context PUBLIC TARGET_POSIX)
+target_compile_options(kodi_original_graphic_context PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+target_include_directories(kodi_original_graphic_context SYSTEM PUBLIC "${CMAKE_BINARY_DIR}/graphic-context-source")
 add_subdirectory("${GX2GL_ROOT}" "${CMAKE_BINARY_DIR}/gx2gl")
 add_library(kodi_original_matrix STATIC "${CMAKE_BINARY_DIR}/matrix-source/rendering/MatrixGL.cpp")
 target_compile_features(kodi_original_matrix PUBLIC cxx_std_17)
@@ -55,7 +71,7 @@ add_executable(kodi-wiiu-gl-gate source/main.cpp)
 target_compile_features(kodi-wiiu-gl-gate PRIVATE cxx_std_17)
 target_compile_options(kodi-wiiu-gl-gate PRIVATE -Wall -Wextra -Werror)
 target_include_directories(kodi-wiiu-gl-gate PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix gl33_gx2_core wut m)
+target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_original_graphic_context gl33_gx2_core wut m)
 target_link_options(kodi-wiiu-gl-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/gl-gate.map")
 wut_create_rpx(kodi-wiiu-gl-gate)
 wut_create_wuhb(kodi-wiiu-gl-gate
