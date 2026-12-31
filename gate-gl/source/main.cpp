@@ -49,45 +49,24 @@ bool check(const char* label) {
   while(glGetError()!=GL_NO_ERROR) {}
   return false;
 }
-// Solo diagnostica: le tabelle GX2 (GetActive*) e le location gl
-// vengono interrogate separatamente per distinguere reflection da lookup.
-// Log fuori dal prefisso KODI_GL_ dei marker oracle gia' esistenti.
-bool reflectProgram(GLuint p,unsigned mode,bool limited,const char* stage) {
-  GLint current=-1,linked=0,attrs=-1,uniforms=-1;
-  glGetIntegerv(GL_CURRENT_PROGRAM,&current);
-  bool ok=check("reflection current program");
-  glGetProgramiv(p,GL_LINK_STATUS,&linked); ok=check("reflection linked")&&ok;
-  glGetProgramiv(p,GL_ACTIVE_ATTRIBUTES,&attrs); ok=check("reflection active attribs")&&ok;
-  glGetProgramiv(p,GL_ACTIVE_UNIFORMS,&uniforms); ok=check("reflection active uniforms")&&ok;
-  OSReport("KODI_REFLECT %s mode=%u limited=%u program=%u current=%d link=%d attrs=%d uniforms=%d\n",
-           stage,mode,(unsigned)limited,p,current,linked,attrs,uniforms);
-  // Limite diagnostico prudente; i veri shader GUI hanno pochi ingressi.
-  if(attrs<0||attrs>64||uniforms<0||uniforms>128) {
-    OSReport("KODI_REFLECT invalid count %d/%d\n",attrs,uniforms);
-    return false;
-  }
-  for(GLint i=0;i<attrs;++i) {
-    GLchar name[256]{}; GLsizei len=0; GLint count=0; GLenum type=0;
-    glGetActiveAttrib(p,(GLuint)i,sizeof(name),&len,&count,&type,name);
-    ok=check("reflection GetActiveAttrib")&&ok;
-    GLint loc=glGetAttribLocation(p,name);
-    ok=check("reflection GetAttribLocation")&&ok;
-    OSReport("KODI_REFLECT attr[%d] name=%s len=%d type=0x%x count=%d loc=%d\n",i,name,len,(unsigned)type,count,loc);
-  }
-  for(GLint i=0;i<uniforms;++i) {
-    GLchar name[256]{}; GLsizei len=0; GLint count=0; GLenum type=0;
-    glGetActiveUniform(p,(GLuint)i,sizeof(name),&len,&count,&type,name);
-    ok=check("reflection GetActiveUniform")&&ok;
-    GLint loc=glGetUniformLocation(p,name);
-    ok=check("reflection GetUniformLocation")&&ok;
-    OSReport("KODI_REFLECT uniform[%d] name=%s len=%d type=0x%x count=%d loc=%d\n",i,name,len,(unsigned)type,count,loc);
-  }
-  return ok;
-}
 GLuint shader(GLenum type,const char* source) {
   GLuint id=glCreateShader(type);
   if(!id) return 0;
   glShaderSource(id,1,&source,nullptr);
+  if(!check("shader source")) {glDeleteShader(id);return 0;}
+  // Confronto round-trip dei byte prima di compilare, nessuna ricostruzione.
+  char returned[4096]{};
+  GLint declared=-1;GLsizei actual=-1;
+  glGetShaderiv(id,GL_SHADER_SOURCE_LENGTH,&declared);
+  bool sourceOK=check("shader source length");
+  glGetShaderSource(id,sizeof(returned),&actual,returned);
+  sourceOK=check("shader source roundtrip")&&sourceOK;
+  const auto sourceBytes=std::strlen(source);
+  const bool same=sourceOK&&sourceBytes<sizeof(returned)&&actual>=0&&
+      (size_t)actual==sourceBytes&&declared==actual+1&&std::memcmp(returned,source,sourceBytes)==0&&returned[sourceBytes]=='\0';
+  OSReport("KODI_REFLECT source id=%u type=0x%x declared=%d actual=%d expected=%u byte_equal=%u\n",
+           id,(unsigned)type,declared,actual,(unsigned)sourceBytes,(unsigned)same);
+  if(!same) {glDeleteShader(id);return 0;}
   glCompileShader(id);
   GLint ok=0; glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
   char log[4096]{}; glGetShaderInfoLog(id,sizeof(log),nullptr,log);
@@ -113,7 +92,6 @@ GLuint program(unsigned mode,bool limited) {
     char log[4096]{}; glGetProgramInfoLog(p,sizeof(log),nullptr,log);
     if(log[0]) OSReport("KODI_GL_LINK_LOG %s\n",log);
     if(!ok || !check("link")) { glDeleteProgram(p); p=0; }
-    else if(!reflectProgram(p,mode,limited,"after_link")) {glDeleteProgram(p);p=0;}
   }
   glDeleteShader(v); glDeleteShader(f);
   return p;
