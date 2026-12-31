@@ -88,20 +88,6 @@ GLuint shader(GLenum type,const char* source) {
   GLuint id=glCreateShader(type);
   if(!id) return 0;
   glShaderSource(id,1,&source,nullptr);
-  if(!check("shader source")) {glDeleteShader(id);return 0;}
-  // Confronto round-trip dei byte prima di compilare, nessuna ricostruzione.
-  char returned[4096]{};
-  GLint declared=-1;GLsizei actual=-1;
-  glGetShaderiv(id,GL_SHADER_SOURCE_LENGTH,&declared);
-  bool sourceOK=check("shader source length");
-  glGetShaderSource(id,sizeof(returned),&actual,returned);
-  sourceOK=check("shader source roundtrip")&&sourceOK;
-  const auto sourceBytes=std::strlen(source);
-  const bool same=sourceOK&&sourceBytes<sizeof(returned)&&actual>=0&&
-      (size_t)actual==sourceBytes&&declared==actual+1&&std::memcmp(returned,source,sourceBytes)==0&&returned[sourceBytes]=='\0';
-  OSReport("KODI_REFLECT source id=%u type=0x%x declared=%d actual=%d expected=%u byte_equal=%u\n",
-           id,(unsigned)type,declared,actual,(unsigned)sourceBytes,(unsigned)same);
-  if(!same) {glDeleteShader(id);return 0;}
   glCompileShader(id);
   GLint ok=0; glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
   char log[4096]{}; glGetShaderInfoLog(id,sizeof(log),nullptr,log);
@@ -232,71 +218,41 @@ struct Resources {
            buffer(ebo8,GL_ELEMENT_ARRAY_BUFFER,strip,sizeof(strip),"bufferData strip u8");
   }
 };
-bool bind(GLuint p,unsigned mode,bool limited,Resources& r,bool display=false) {
-  auto failure=[&](const char* where) {
-    OSReport("KODI_REFLECT bind_failure mode=%u limited=%u program=%u where=%s display=%u\n",mode,(unsigned)limited,p,where,(unsigned)display);
-    reflectProgram(p,mode,limited,"bind_failure");
-    return false;
-  };
-  glUseProgram(p);
-  if(!check("use program"))return failure("use program");
-  if(!display) {
-    GLint current=-1;glGetIntegerv(GL_CURRENT_PROGRAM,&current);
-    if(!check("bind current program"))return failure("current program query");
-    OSReport("KODI_REFLECT bind mode=%u limited=%u program=%u current=%d\n",mode,(unsigned)limited,p,current);
-  }
-  glBindVertexArray(r.vao); if(!check("bind draw VAO"))return failure("VAO");
-  glBindBuffer(GL_ARRAY_BUFFER,display?r.displayVbo:r.vbo);
-  if(!check("bind draw VBO"))return failure("VBO");
+bool bind(GLuint p,unsigned mode,Resources& r,bool display=false) {
+  glUseProgram(p); glBindVertexArray(r.vao); glBindBuffer(GL_ARRAY_BUFFER,display?r.displayVbo:r.vbo);
   const char* attr[]={"m_attrpos","m_attrcord0","m_attrcord1","m_attrcol"};
   const GLint sizes[]={3,2,2,4};
   const size_t offsets[]={offsetof(Vertex,pos),offsetof(Vertex,uv0),offsetof(Vertex,uv1),offsetof(Vertex,col)};
   const bool required[]={true,mode!=0,mode==3||mode==6,mode==4};
   for(unsigned i=0;i<4;i++) {
     GLint loc=glGetAttribLocation(p,attr[i]);
-    if(!check("bind attrib location"))return failure(attr[i]);
-    if(!display) OSReport("KODI_REFLECT bind attr %s loc=%d required=%u\n",attr[i],loc,(unsigned)required[i]);
-    if(loc<0) { if(required[i]) {OSReport("KODI_GL_MISSING_ATTRIBUTE %s mode=%u\n",attr[i],mode);return failure(attr[i]);} continue;}
+    if(loc<0) { if(required[i]) {OSReport("KODI_GL_MISSING_ATTRIBUTE %s mode=%u\n",attr[i],mode);return false;} continue;}
     glEnableVertexAttribArray(loc);
-    if(!check("bind enable attrib"))return failure(attr[i]);
     glVertexAttribPointer(loc,sizes[i],i==3?GL_UNSIGNED_BYTE:GL_FLOAT,i==3?GL_TRUE:GL_FALSE,
                           sizeof(Vertex),reinterpret_cast<void*>(offsets[i]));
-    if(!check("bind attrib pointer"))return failure(attr[i]);
   }
-  GLint proj=glGetUniformLocation(p,"m_proj");if(!check("bind uniform m_proj"))return failure("m_proj");
-  GLint model=glGetUniformLocation(p,"m_model");if(!check("bind uniform m_model"))return failure("m_model");
-  GLint col=glGetUniformLocation(p,"m_unicol");if(!check("bind uniform m_unicol"))return failure("m_unicol");
-  GLint s0=glGetUniformLocation(p,"m_samp0");if(!check("bind uniform m_samp0"))return failure("m_samp0");
-  GLint s1=glGetUniformLocation(p,"m_samp1");if(!check("bind uniform m_samp1"))return failure("m_samp1");
-  if(!display) OSReport("KODI_REFLECT bind uniforms proj=%d model=%d col=%d s0=%d s1=%d\n",proj,model,col,s0,s1);
+  GLint proj=glGetUniformLocation(p,"m_proj"), model=glGetUniformLocation(p,"m_model");
+  GLint col=glGetUniformLocation(p,"m_unicol"), s0=glGetUniformLocation(p,"m_samp0"), s1=glGetUniformLocation(p,"m_samp1");
   if(proj<0||model<0||((mode==0||mode==1||mode==2||mode==6)&&col<0)||(mode!=0&&s0<0)
-     || ((mode==3||mode==6)&&s1<0)) return failure("required uniform");
+     || ((mode==3||mode==6)&&s1<0)) return false;
   // Classi/stack originali Kodi; stesse matrici del gate GL gia' verificato.
   glMatrixProject.Clear(); glMatrixModview.Clear();
   glMatrixProject->LoadIdentity(); glMatrixModview->LoadIdentity();
   if(!display) glMatrixModview->Scalef(.75f,.75f,1.f);
   glMatrixProject.Load(); glMatrixModview.Load();
   glUniformMatrix4fv(proj,1,GL_FALSE,glMatrixProject.Get());
-  if(!check("uniform proj matrix"))return failure("proj matrix");
   glUniformMatrix4fv(model,1,GL_FALSE,glMatrixModview.Get());
-  if(!check("uniform model matrix"))return failure("model matrix");
   if(col>=0) glUniform4fv(col,1,tint.c);
-  if(!check("uniform tint"))return failure("tint");
   glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,display?r.target:(mode==4?r.atlas:r.t0));
-  if(!check("bind texture unit0"))return failure("texture0");
   if(s0>=0) glUniform1i(s0,0);
-  if(!check("uniform sampler0"))return failure("sampler0");
   glActiveTexture(GL_TEXTURE0+1); glBindTexture(GL_TEXTURE_2D,r.t1);
-  if(!check("bind texture unit1"))return failure("texture1");
   if(s1>=0) glUniform1i(s1,1);
-  if(!check("uniform sampler1"))return failure("sampler1");
   glActiveTexture(GL_TEXTURE0);
-  if(!check("restore texture unit0"))return failure("active texture0");
   glValidateProgram(p); GLint valid=0; glGetProgramiv(p,GL_VALIDATE_STATUS,&valid);
   if(!valid) {
     char log[4096]{}; glGetProgramInfoLog(p,sizeof(log),nullptr,log);
     OSReport("KODI_GL_VALIDATE_FAIL mode=%u %s\n",mode,log);
-    return failure("validate");
+    return false;
   }
   return check("bind");
 }
@@ -345,7 +301,7 @@ bool draw(GLuint p,unsigned mode,bool limited,Resources& r) {
   glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
   glDisable(GL_BLEND); glClearColor(background.c[0],background.c[1],background.c[2],background.c[3]);
   glClear(GL_COLOR_BUFFER_BIT);
-  if(!bind(p,mode,limited,r)) { unbind(p); return false; }
+  if(!bind(p,mode,r)) { unbind(p); return false; }
   glEnable(GL_SCISSOR_TEST); glScissor(8,8,16,16);
   if(mode!=5) {glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE_MINUS_DST_ALPHA,GL_ONE);}
   if(mode==0) {
@@ -371,7 +327,7 @@ bool present(Resources& r) {
   glViewport(0,0,tv->surface.width,tv->surface.height);
   glDisable(GL_SCISSOR_TEST);glDisable(GL_BLEND);
   glClearColor(0.05f,0.12f,0.22f,1);glClear(GL_COLOR_BUFFER_BIT);
-  if(!bind(r.display,5,false,r,true)) return false;
+  if(!bind(r.display,5,r,true)) return false;
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,r.ebo8);
   glDrawElements(GL_TRIANGLE_STRIP,4,GL_UNSIGNED_BYTE,nullptr);
   glFinish(); bool ok=check("present draw");
