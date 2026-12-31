@@ -51,10 +51,19 @@ def main():
         b'\n#include "cores/VideoPlayer/Buffers/VideoBuffer.h"\n#include <mutex>\n#include <memory>\nextern "C" {\n#include <libavcodec/avcodec.h>\n}\n'+pool+b"\n")
     (out/"kodi_original_buffer.cpp").write_bytes(b"".join(base.splitlines(keepends=True)[:8])+
         b'\n#include "cores/VideoPlayer/Buffers/VideoBuffer.h"\n#include <string.h>\n#include <utility>\n'+methods+b"\n")
+    # WUT/newlib provides recursive pthread mutexes, but not the
+    # optional POSIX priority-protocol API. Match the stock Android guard
+    # for the Wii U target only; leave every actual locking operation intact.
+    mutex=data["xbmc/platform/posix/threads/RecursiveMutex.cpp"]
+    guard=b"#if !defined(TARGET_ANDROID)\n"
+    if mutex.count(guard)!=1:raise ValueError("recursive mutex guard mismatch")
+    mutex=mutex.replace(guard,b"#if !defined(TARGET_ANDROID) && !defined(__WIIU__)\n",1)
+    (out/"kodi_recursive_mutex.cpp").write_bytes(mutex)
     report="source="+PIN+"\n"
     report+="\n".join(f"blob {sha} {path}" for path,sha in BLOBS.items())+"\n"
     report+=f"exact DVDVideoCodecFFmpeg.cpp lines69-186 sha256={hashlib.sha256(pool).hexdigest()}\n"
     report+=f"exact VideoBuffer.cpp lines21-174 sha256={hashlib.sha256(methods).hexdigest()}\n"
+    report+=f"Wii U platform guard only RecursiveMutex.cpp sha256={hashlib.sha256(mutex).hexdigest()} (no priority protocol claim)\n"
     (out/"source-proof.txt").write_text(report)
     print("KODI_WIIU_ORIGINAL_BUFFER_STAGE_PASS")
 if __name__=="__main__":
