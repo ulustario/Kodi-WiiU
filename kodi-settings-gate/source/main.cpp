@@ -38,7 +38,7 @@ constexpr char values[]=R"xml(<settings version="2">
 </settings>)xml";
 constexpr char references[]=R"xml(<settings version="2"><section id="gate"><category id="general"><group id="1">
 <setting id="gate.before" type="boolean"><level>4</level><default>true</default></setting>
-<setting reference="gate.before" type="boolean"><level>4</level><default>true</default></setting>
+<setting ref="gate.before" type="boolean"><level>4</level><default>true</default></setting>
 </group></category></section></settings>)xml";
 
 struct Observer final:public ISettingCallback,public ISettingsHandler
