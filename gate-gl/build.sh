@@ -60,4 +60,11 @@ cmake -S "$root" -B "$build" -G Ninja \
 "${CXX_FOR_BUILD:-g++}" -std=c++17 -Wall -Wextra -Werror -DHAS_GL -DTARGET_WIIU \
   -I"$build/shader-class-source" -I"$build/matrix-source" -I"$gx/include" -I"$root/source" \
   -fsyntax-only "$build/shader-class-source/guilib/Shader.cpp"
+# Sintassi host del vero CGLShader e del confine reale: gli header Kodi
+# non modificati sono di sistema come nel target GraphicContext.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -Wall -Wextra -Werror -DHAS_GL -DTARGET_WIIU -DTARGET_POSIX \
+  -I"$build/real-shader-source" -I"$build/shader-class-source" -I"$build/matrix-source" \
+  -isystem "$build/graphic-context-source" -I"$gx/include" -I"$root/source" \
+  -fsyntax-only "$build/real-shader-source/rendering/gl/GLShader.cpp" \
+  "$root/source/real_shader_platform.cpp" "$root/source/real_shader_probe.cpp"
 cmake --build "$build"

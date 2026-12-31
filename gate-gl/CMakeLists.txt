@@ -84,11 +84,29 @@ target_compile_options(kodi_original_shader_class PRIVATE -Wall -Wextra -Werror 
 target_include_directories(kodi_original_shader_class PUBLIC
     "${CMAKE_BINARY_DIR}/shader-class-source" "${CMAKE_BINARY_DIR}/matrix-source"
     "${GX2GL_ROOT}/include" "${CMAKE_CURRENT_SOURCE_DIR}/source")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/original_real_shader.py"
+                "${KODI_ROOT}" "${CMAKE_BINARY_DIR}/real-shader-source"
+                "${CMAKE_BINARY_DIR}/original-real-shader.sha256"
+                "${CMAKE_BINARY_DIR}/staged-real-shader.sha256"
+                RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Staging CGLShader originale fallito")
+endif()
+add_library(kodi_original_real_shader STATIC
+    "${CMAKE_BINARY_DIR}/real-shader-source/rendering/gl/GLShader.cpp"
+    source/real_shader_platform.cpp
+    source/real_shader_probe.cpp)
+target_compile_features(kodi_original_real_shader PUBLIC cxx_std_17)
+target_compile_options(kodi_original_real_shader PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+target_include_directories(kodi_original_real_shader PUBLIC
+    "${CMAKE_BINARY_DIR}/real-shader-source" "${CMAKE_CURRENT_SOURCE_DIR}/source")
+target_link_libraries(kodi_original_real_shader PUBLIC kodi_original_matrix
+    kodi_original_graphic_context kodi_original_shader_class gl33_gx2_core)
 add_executable(kodi-wiiu-gl-gate source/main.cpp)
 target_compile_features(kodi-wiiu-gl-gate PRIVATE cxx_std_17)
 target_compile_options(kodi-wiiu-gl-gate PRIVATE -Wall -Wextra -Werror)
 target_include_directories(kodi-wiiu-gl-gate PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_original_graphic_context kodi_original_shader_class gl33_gx2_core wut m)
+target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_original_graphic_context kodi_original_shader_class kodi_original_real_shader gl33_gx2_core wut m)
 target_link_options(kodi-wiiu-gl-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/gl-gate.map")
 wut_create_rpx(kodi-wiiu-gl-gate)
 wut_create_wuhb(kodi-wiiu-gl-gate

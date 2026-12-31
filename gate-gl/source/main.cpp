@@ -23,6 +23,7 @@
 #include "graphic_context_probe.hpp"
 #include "guilib/Shader.h"
 #include "shader_platform.hpp"
+#include "real_shader_probe.hpp"
 
 namespace {
 constexpr int W=32,H=32;
@@ -472,6 +473,19 @@ int main() {
     if(r.display) {
       clipDraw=drawSoftwareClip(*r.display,r);
       OSReport("KODI_CLIP_GPU_%s samples=4\n",clipDraw?"PASS":"FAIL");
+      // Prova additiva del vero CGLShader: shader GUI e primitive scissor reali.
+      const auto realShader=kodi_real_shader_probe::Run(r.fbo,r.t0);
+      OSReport("KODI_REAL_SHADER_FACTORS enabled=%u clip=%u x=%.3f xoff=%.3f y=%.3f yoff=%.3f\n",
+        (unsigned)realShader.enabled,(unsigned)realShader.hardwareClip,
+        realShader.factors[0],realShader.factors[1],realShader.factors[2],realShader.factors[3]);
+      OSReport("KODI_REAL_SHADER_SCISSOR x=%d y=%d w=%d h=%d\n",
+        realShader.scissor[0],realShader.scissor[1],realShader.scissor[2],realShader.scissor[3]);
+      for(const auto& sample:realShader.samples)
+        OSReport("KODI_REAL_SHADER_PIXEL xy=%d,%d got=%u,%u,%u,%u\n",sample.x,sample.y,
+          (unsigned)sample.got[0],(unsigned)sample.got[1],(unsigned)sample.got[2],(unsigned)sample.got[3]);
+      OSReport("KODI_REAL_SHADER_%s rotation_rejected=%u freed=%u\n",realShader.pass?"PASS":"FAIL",
+        (unsigned)realShader.rotationRejected,(unsigned)realShader.freed);
+      ok=realShader.pass&&ok;
       glBindTexture(GL_TEXTURE_2D,r.target);
       glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16,W,H,0,GL_RGBA,GL_SHORT,nullptr);
       fbo16=check("rgba16 alloc")&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE

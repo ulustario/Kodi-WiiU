@@ -38,6 +38,8 @@ jobs:
             xbmc/system_gl.h
             xbmc/guilib/Shader.cpp
             xbmc/guilib/Shader.h
+            xbmc/rendering/gl/GLShader.cpp
+            xbmc/rendering/gl/GLShader.h
             xbmc/windowing/GraphicContext.cpp
             xbmc/windowing/GraphicContext.h
             xbmc/windowing/Resolution.cpp
@@ -133,7 +135,7 @@ jobs:
           "$DEVKITPPC/bin/powerpc-eabi-readelf" -h -S "${output_files[0]}" > "$out/elf-readelf.txt"
           cp "${output_files[1]}" "$out/kodi-wiiu-gl-gate.rpx"
           cp "${output_files[2]}" "$out/kodi-wiiu-gl-gate.wuhb"
-          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 "$out/"
+          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 build/gl-gate/original-real-shader.sha256 build/gl-gate/staged-real-shader.sha256 "$out/"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_matrix.a > "$out/original-matrix-nm.txt"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CMatrixGL::|glMatrixProject|glMatrixModview' > "$out/linked-matrix-nm.txt"
           grep -F 'CMatrixGL::MultMatrixf' "$out/linked-matrix-nm.txt"
@@ -148,6 +150,12 @@ jobs:
           grep -F 'Shaders::CGLSLShaderProgram::CompileAndLink' "$out/linked-shader-class-nm.txt"
           grep -F 'Shaders::CGLSLShaderProgram::Enable' "$out/linked-shader-class-nm.txt"
           grep -F 'kodi_shader_platform::ReadShaderFile' "$out/linked-shader-class-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_real_shader.a > "$out/original-real-shader-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGLShader::|kodi_real_shader_platform::|kodi_real_shader_probe::Run|CGraphicContext::GetGUIMatrix' > "$out/linked-real-shader-nm.txt"
+          grep -F 'CGLShader::OnCompiledAndLinked' "$out/linked-real-shader-nm.txt"
+          grep -F 'CGLShader::OnEnabled' "$out/linked-real-shader-nm.txt"
+          grep -F 'CGLShader::Free' "$out/linked-real-shader-nm.txt"
+          grep -F 'CGraphicContext::GetGUIMatrix' "$out/linked-real-shader-nm.txt"
           # I nove file GPL reali, non asset proprietari; stessi hash dell'header.
           (cd sources/kodi && sha256sum --check "$out/original-gui-shaders.sha256")
           while read -r sha path; do
