@@ -5,7 +5,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import re
 import shlex
 import tempfile
 import time
@@ -19,11 +18,18 @@ spec.loader.exec_module(gl)
 TITLE="ffffffffef8b8b85"
 SOURCE="5ea587e01465ba253f217fba34b9a68cab526155"
 RPX_SHA="b782ad9b65ef07512a6ce348990ecc54f644d284dd32955e29a1c3efe1a3359f"
-MODE=re.compile(r"CPU-Mode: (?:0|Single-core interpreter) \(gameprofile\)")
+# Cemu v2.6, a6fb0a48: PPCRecompiler.cpp:489-500 ritorna prima
+# dell'inizializzazione se il flag è attivo (ppcRecompilerEnabled=false).
+# CafeSystem.cpp:798-838 non carica profili in modalità RPX standalone.
+# CPU-Mode stampa ActiveSettings (non il backend realmente utilizzato).
+DISABLED="Recompiler disabled. Command line --force-interpreter was passed"
+INITIALIZED="Recompiler initialized"
 
 def verify_mode(log):
-    modes=[line.split("] ",1)[-1].strip() for line in log.splitlines() if "CPU-Mode:" in line]
-    return len(modes)==1 and MODE.fullmatch(modes[0]) is not None
+    lines=[line.split("] ",1)[-1].strip() for line in log.splitlines()]
+    disabled=[i for i,line in enumerate(lines) if line==DISABLED]
+    guest=[i for i,line in enumerate(lines) if line.startswith("[OSConsole] KODI_GL_CONTEXT ")]
+    return len(disabled)==1 and len(guest)==1 and disabled[0]<guest[0] and INITIALIZED not in lines
 
 def main():
     parser=argparse.ArgumentParser()
@@ -33,9 +39,12 @@ def main():
     a=parser.parse_args()
     if a.self_test:
         gl.self_test()
-        assert verify_mode("[00] CPU-Mode: 0 (gameprofile)")
-        assert not verify_mode("[00] CPU-Mode: 3")
-        assert not verify_mode("[00] CPU-Mode: 0 (gameprofile)\n[00] CPU-Mode: 3")
+        guest="[00] [OSConsole] KODI_GL_CONTEXT max_texture=8192 version=3.3"
+        assert verify_mode("[00] "+DISABLED+"\n[00] CPU-Mode: 3\n"+guest)
+        assert not verify_mode("[00] CPU-Mode: 0 (gameprofile)\n"+guest)
+        assert not verify_mode("[00] "+DISABLED+"\n[00] "+INITIALIZED+"\n"+guest)
+        assert not verify_mode(guest+"\n[00] "+DISABLED)
+        assert not verify_mode("[00] "+DISABLED+"\n[00] "+DISABLED+"\n"+guest)
         print("KODI_GL_INTERPRETER_HOST_TEST_PASS (solo classificatore)")
         return
     if not all((a.cemu,a.artifact,a.output,a.source,a.rpx_sha)):parser.error("specificare pin e directory")
@@ -49,12 +58,9 @@ def main():
     icds=list(Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json"))
     if len(icds)!=1:raise RuntimeError("Il confronto richiede lo stesso backend Vulkan llvmpipe")
     with tempfile.TemporaryDirectory(prefix="cemu-kodi-gl-interpreter-") as temp:
-        # Launcher identico al gate originale, con il solo profilo CPU e flag CLI.
-        # XDG_CONFIG_HOME appartiene alla sandbox dell'attempt, non al profilo utente.
+        # Stesso launcher, con il solo flag CLI; il profilo standalone non viene caricato.
         wrapper=Path(temp)/"cemu-interpreter"
         wrapper.write_text("#!/bin/sh\nset -eu\n"
-            'mkdir -p "$XDG_CONFIG_HOME/Cemu/gameProfiles"\n'
-            'printf "[CPU]\\ncpuMode=0\\n" > "$XDG_CONFIG_HOME/Cemu/gameProfiles/'+TITLE+'.ini"\n'
             "exec "+shlex.quote(str(cemu))+' --force-interpreter "$@"\n')
         wrapper.chmod(0o700)
         captured=False
