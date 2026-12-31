@@ -1,0 +1,93 @@
+name: Wii U Kodi GUI Render with verified trap provider
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-gl-render-verified.yml'
+      - 'ci/gl-render-verified/gate.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PATCHED_RUN: '52970184854'
+      PATCHED_BINARY_SHA: '0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8'
+      PATCHED_MANIFEST_SHA: '4251bc0743846a40ee7d61900ee8ca5d25650bb3ed1075704e77ea4a6372e620'
+      BUILD_RUN: '52973786679'
+      EXPECTED_SOURCE: '33970bc73894f1159ee6dd387a39fcfbc31c78a4'
+      EXPECTED_RPX_SHA: '3c59a0faf1360c5912e18faa9a1040f5dcfeefd8ae90d56a7e5ebdd13d2d68f8'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate inputs and classifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXPECTED_RPX_SHA" =~ ^[0-9a-f]{64}$ ]]
+          mkdir -p artifacts/gui-render
+          python3 -B ci/gl-render-verified/gate.py --self-test
+      - name: Restore only the previously runtime-tested trap provider package
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-patched
+          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-05ea2a5648d5633aa36b0a9be37ce100f49ea78168539a0eafa5728b933e927b
+      - name: Recover the exact verified package if the cache missed
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-experiment-package
+          path: ${{ runner.temp }}/cemu-patched
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PATCHED_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse the native build artifact (no compilation)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-gl-gate
+          path: ${{ runner.temp }}/wiiu-gl-input
+          repository: ${{ github.repository }}
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies and software display
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify the exact proven patched package and libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-patched/verify_package.py "$RUNNER_TEMP/cemu-patched"
+          printf '%s  %s\n' "$PATCHED_BINARY_SHA" "$RUNNER_TEMP/cemu-patched/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$PATCHED_MANIFEST_SHA" "$RUNNER_TEMP/cemu-patched/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-patched/Cemu"
+          ldd "$RUNNER_TEMP/cemu-patched/Cemu" | tee artifacts/gui-render/ldd.txt
+          ! grep -q 'not found' artifacts/gui-render/ldd.txt
+      - name: Run pinned RPX on verified experimental interpreter, receive guest evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          printf 'build_run=%s\nsource=%s\nrpx_sha256=%s\npatched_reference_run=%s\npatched_binary_sha256=%s\npatched_manifest_sha256=%s\n' \
+            "$BUILD_RUN" "$EXPECTED_SOURCE" "$EXPECTED_RPX_SHA" "$PATCHED_RUN" "$PATCHED_BINARY_SHA" "$PATCHED_MANIFEST_SHA" > artifacts/gui-render/input-proof.txt
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/gl-render-verified/gate.py --package "$RUNNER_TEMP/cemu-patched" \
+            --artifact "$RUNNER_TEMP/wiiu-gl-input" --source "$EXPECTED_SOURCE" \
+            --rpx-sha "$EXPECTED_RPX_SHA" --output artifacts/gui-render
+      - name: Upload emulator logs and actual screenshots even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-cemu-gui-render-verified
+          path: artifacts/gui-render/
+          if-no-files-found: warn
+          retention-days: 7
