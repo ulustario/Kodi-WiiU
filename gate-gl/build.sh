@@ -56,4 +56,8 @@ cmake -S "$root" -B "$build" -G Ninja \
   "$build/graphic-context-source/platform/posix/threads/RecursiveMutex.cpp" \
   "$root/tests/graphic_context_host.cpp" -o "$build/graphic-context-host-test"
 "$build/graphic-context-host-test"
+# Solo sintassi host del vero Shader.cpp contro gli header GL originali; FS è target.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -Wall -Wextra -Werror -DHAS_GL -DTARGET_WIIU \
+  -I"$build/shader-class-source" -I"$build/matrix-source" -I"$gx/include" -I"$root/source" \
+  -fsyntax-only "$build/shader-class-source/guilib/Shader.cpp"
 cmake --build "$build"
