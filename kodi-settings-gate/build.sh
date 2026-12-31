@@ -38,7 +38,7 @@ for symbol in 'CSettingsManager::Initialize(' 'CSettingsManager::SetInitialized(
     'CSettingsManager::RegisterCallback(' 'CSettingsManager::UnregisterCallback(' 'CSettingsManager::SetInt(' \
     'CSettingsManager::SetBool(' 'CSettingsManager::SetString(' 'CSettingsManager::SetNumber(' \
     'CSettingsManager::Unload()' 'CSettingsManager::Clear()' 'TiXmlDocument::Parse(' \
-    'tinyxml2::XMLDocument::Parse(' 'XMLUtils::GetString(' 'CURL::Decode('; do
+    'tinyxml2::XMLDocument::Parse(' 'XMLUtils::GetString(' 'CURL::Decode[abi:cxx11]('; do
     grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null || { echo "Simbolo assente: $symbol";exit 1; }
 done
 if grep -F 'StringUtils::CreateUUID(' "$out/linked-symbols.txt"; then
