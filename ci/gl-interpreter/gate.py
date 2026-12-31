@@ -17,10 +17,10 @@ spec=importlib.util.spec_from_file_location("strict_gl",
 gl=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gl)
 
-# TitleId dal vero RPX 6fd7c9fe: CafeSystem.cpp generateHashFromRawRPXData.
-TITLE="ffffffffa4805f1f"
-SOURCE="6fd7c9fe2cafbafcdd4f9fe0037f1d9083081ba0"
-RPX_SHA="df4b8f08a05f8f2b483fb2f4abe74118ddd7d677415e540c3e75ccbb6bf35edb"
+# TitleId dal vero RPX 5fbf1e4d: CafeSystem.cpp generateHashFromRawRPXData.
+TITLE="ffffffff9859d6dc"
+SOURCE="5fbf1e4dfa30724a970521b7e3d58c88bd693f84"
+RPX_SHA="7a2c855c64740eaf3cb1685585080b730aa80cc8b9937d5de6829320f3be2ea5"
 # Cemu v2.6, a6fb0a48: PPCRecompiler.cpp:489-500 ritorna prima
 # dell'inizializzazione se il flag è attivo (ppcRecompilerEnabled=false).
 # CafeSystem.cpp:798-838 non carica profili in modalità RPX standalone.
@@ -72,7 +72,7 @@ def verify_artifact(artifact):
     # modificarne il pin storico (che attiverebbe un secondo workflow).
     p=artifact/"kodi-wiiu-gl-gate.rpx"
     data=p.read_bytes()
-    if len(data)!=3367017 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
+    if len(data)!=3384149 or data[:7]!=b"\x7fELF\x01\x02\x01" or data[16:20]!=b"\xfe\x01\x00\x14":
         raise ValueError("RPX non corrispondente al build fissato")
     if gl.gate.hash_file(p)!=RPX_SHA or (artifact/"SHA256SUMS").read_text().splitlines().count(RPX_SHA+"  "+p.name)!=1:
         raise ValueError("SHA RPX diversa dal pin esterno")
@@ -93,7 +93,9 @@ def verify_artifact(artifact):
         ("original-shader-class.sha256","066b0d64a1db7b92ffc0698bb6d7df922aa0b82e50cb63222d6e6d3eadd98ae6"),
         ("staged-shader-class.sha256","0bf21f6db1a1cd2fbdca6673c44a9423f7748d4a9711e06f67321445f0dfc3db"),
         ("original-real-shader.sha256","9c846561645d54ac2d86df4dbeecaef63f4db1202a78c493475a8d42da3c86b3"),
-        ("staged-real-shader.sha256","6a0ec4e53ff51a4fe9780915a44c92a2261958ddd4722caee3978756677d85f1")]:
+        ("staged-real-shader.sha256","6a0ec4e53ff51a4fe9780915a44c92a2261958ddd4722caee3978756677d85f1"),
+        ("original-texture.sha256","a807498d2f5c15c557b06aabfb129275d1aa7b61f324000c4636b05a6b101a05"),
+        ("staged-texture.sha256","cafdcca28607d14877fbeaa9af72ec8cd51c7b768b53b38f30e579bf1f0253f4")]:
         if gl.gate.hash_file(artifact/path)!=expected:raise ValueError("Manifest GraphicContext/provider incoerente: "+path)
     for path,names in [
       ("linked-matrix-nm.txt",("CMatrixGL::MultMatrixf","CMatrixGL::Project","glMatrixProject","glMatrixModview")),
@@ -105,7 +107,12 @@ def verify_artifact(artifact):
          "kodi_shader_platform::ReadShaderFile","FSAddClient","FSOpenFile","FSReadFile","FSCloseFile","FSDelClient")),
       ("linked-real-shader-nm.txt",("CGLShader::OnCompiledAndLinked","CGLShader::OnEnabled",
         "CGLShader::Free","CGraphicContext::GetGUIMatrix","kodi_real_shader_platform::GuiMatrix",
-        "kodi_real_shader_platform::GetViewPort","kodi_real_shader_probe::Run"))]:
+        "kodi_real_shader_platform::GetViewPort","kodi_real_shader_probe::Run")),
+      ("linked-texture-nm.txt",("CTexture::LoadFromMemory","CTexture::Allocate","CTexture::Update",
+        "CGLTexture::LoadToGPU","CGLTexture::BindToUnit","KODI::MEMORY::AlignedMalloc",
+        "KODI::MEMORY::AlignedFree","posix_memalign","kodi_texture_platform::DrawQuadOriginalBody",
+        "kodi_texture_platform::ReleaseHwTexture","kodi_texture_platform::FlushReleases",
+        "GetChannelFromARGB","kodi_texture_probe::Run"))]:
         symbols=(artifact/path).read_text()
         if not all(name in symbols for name in names):raise ValueError("Oggetto originale non presente nel link: "+path)
     # La directory content deve contenere esattamente i nove sorgenti fissati,
@@ -263,6 +270,48 @@ def real_shader_self_test():
     wrong=list(sample);wrong[-2]=wrong[-2].replace("freed=1","freed=0")
     assert not verify_real_shader(lines(wrong))
 
+TEXTURE_CPU="KODI_ORIGINAL_TEXTURE_CPU width=16 height=2 pitch=64 aligned=1 padding=1 source_unchanged=1"
+TEXTURE_PIXEL=re.compile(r"KODI_ORIGINAL_TEXTURE_PIXEL xy=(\d+),(\d+) got=(\d+),(\d+),(\d+),(\d+)")
+TEXTURE_EXPECTED=[
+    (8,8,(31,13,7,255)),(16,8,(96,160,224,255)),(24,8,(220,90,30,255)),
+    (8,24,(200,20,90,255)),(16,24,(50,210,110,255)),(24,24,(220,90,30,255)),
+    (1,1,(0,255,0,255)),(30,30,(26,51,77,102))]
+TEXTURE_PASS="KODI_ORIGINAL_TEXTURE_PASS retained=1 released=1 reused=1 deferred=1 flushed=1 freed=1"
+
+def verify_texture(log):
+    markers=[line.split("[OSConsole] ",1)[1].strip()
+             for line in log.splitlines() if "[OSConsole] " in line]
+    tex=[(i,m) for i,m in enumerate(markers) if m.startswith("KODI_ORIGINAL_TEXTURE_")]
+    if len(tex)!=10 or tex[0][1]!=TEXTURE_CPU or tex[-1][1]!=TEXTURE_PASS:return False
+    try:
+        if not markers.index(REAL_PASS)<tex[0][0]<tex[-1][0]<markers.index("KODI_GL_FBO_RGBA16_PASS"):
+            return False
+    except ValueError:return False
+    for (_,line),(x,y,reference) in zip(tex[1:-1],TEXTURE_EXPECTED):
+        p=TEXTURE_PIXEL.fullmatch(line)
+        if not p:return False
+        xx,yy,*got=map(int,p.groups())
+        if (xx,yy)!=(x,y) or any(v<0 or v>255 for v in got):return False
+        if any(abs(a-b)>3 for a,b in zip(got,reference)):return False
+    return True
+
+def texture_self_test():
+    sample=[REAL_PASS,TEXTURE_CPU]
+    for x,y,got in TEXTURE_EXPECTED:sample.append(f"KODI_ORIGINAL_TEXTURE_PIXEL xy={x},{y} got="+",".join(map(str,got)))
+    sample.extend([TEXTURE_PASS,"KODI_GL_FBO_RGBA16_PASS"])
+    def lines(markers):return "\n".join("[00] [OSConsole] "+m for m in markers)
+    assert verify_texture(lines(sample))
+    for i in range(len(sample)):assert not verify_texture(lines(sample[:i]+sample[i+1:]))
+    wrong=list(sample);wrong[1]=wrong[1].replace("pitch=64","pitch=12")
+    assert not verify_texture(lines(wrong))
+    wrong=list(sample);wrong[2]=wrong[2].replace("31,13,7,255","0,0,0,0")
+    assert not verify_texture(lines(wrong))
+    wrong=list(sample);wrong[3],wrong[4]=wrong[4],wrong[3]
+    assert not verify_texture(lines(wrong))
+    wrong=list(sample);wrong[-2]=wrong[-2].replace("flushed=1","flushed=0")
+    assert not verify_texture(lines(wrong))
+    assert not verify_texture(lines(sample[:4]+[sample[3]]+sample[4:]))
+
 def clip_self_test():
     sample=[gl.MATRIX_PASS,CLIP_CPU,"KODI_GL_SHADER_PASS mode=0 limited=0","KODI_GL_GUI_PIXELS_PASS"]
     for name,x,y,expected in CLIP_EXPECTED:
@@ -290,6 +339,7 @@ def main():
         clip_self_test()
         shader_class_self_test()
         real_shader_self_test()
+        texture_self_test()
         guest="[00] [OSConsole] KODI_GL_CONTEXT max_texture=8192 version=3.3"
         assert verify_mode("[00] "+DISABLED+"\n[00] CPU-Mode: 3\n"+guest)
         assert not verify_mode("[00] CPU-Mode: 0 (gameprofile)\n"+guest)
@@ -300,7 +350,7 @@ def main():
         return
     if not all((a.cemu,a.artifact,a.output,a.source,a.rpx_sha)):parser.error("specificare pin e directory")
     if a.source!=SOURCE or a.rpx_sha!=RPX_SHA:
-        raise ValueError("Il controllo richiede esattamente il nuovo RPX CGLShader originale")
+        raise ValueError("Il controllo richiede esattamente il nuovo RPX Texture originale")
     cemu=a.cemu.resolve()
     if cemu.stat().st_size!=gl.gate.CEMU_BYTES or gl.gate.hash_file(cemu)!=gl.gate.CEMU_SHA:
         raise ValueError("AppImage non verificata")
@@ -333,14 +383,19 @@ def main():
     clip_ok=verify_clip(log)
     shader_ok=verify_shader_class(log)
     real_ok=verify_real_shader(log)
+    texture_ok=verify_texture(log)
     result.update(interpreter_mode_verified=mode_ok,expected_title_verified=title_ok,graphic_context_verified=clip_ok,
-                  shader_class_verified=shader_ok,original_gui_shader_verified=real_ok)
+                  shader_class_verified=shader_ok,original_gui_shader_verified=real_ok,original_texture_verified=texture_ok)
     if clip_ok:result.update(graphic_context_checks=14,software_clip_pixel_checks=4)
     if shader_ok:result.update(original_shader_compiled=14,original_shader_released=14,original_shader_invalid_checks=2,original_shader_roundtrip_checks=28,
                                shader_file_lifecycle_verified=True)
     if real_ok:result.update(original_gui_shader_hardware_clip_verified=True,
                              original_gui_shader_rotation_rejected=True,original_gui_shader_pixel_checks=5)
-    passed=result["status"]=="GUEST_CORE_PASS" and mode_ok and title_ok and clip_ok and shader_ok and real_ok
+    if texture_ok:result.update(original_texture_cpu_layout_verified=True,original_texture_pixel_checks=8,
+                                original_texture_deferred_release_verified=True,original_drawquad_body_verified=True,
+                                distinct_row_edge_padding_verified=False,compressed_texture_verified=False,
+                                mipmap_verified=False,gui_texture_complete_class_verified=False)
+    passed=result["status"]=="GUEST_CORE_PASS" and mode_ok and title_ok and clip_ok and shader_ok and real_ok and texture_ok
     outcome={"release":"v2.6","cemu_sha256":gl.gate.CEMU_SHA,"rpx_sha256":RPX_SHA,
              "source":SOURCE,"interpreter_reference_run":52957113538,
              "attempts":[result],"gui_gl_interpreter_pass":passed,
