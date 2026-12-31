@@ -10,7 +10,9 @@ static int pool_receive(AVCodecContext *ctx,AVFrame *f,bool hw,
                         unsigned *got,KodiBufferSink callback,void *opaque)
 {
     for(unsigned n=0;n<=FIXTURE_FRAMES;++n) {
+        OSReport("KODI_BUFFER_TRACE receive hw=%u got=%u\n",(unsigned)hw,*got);
         int r=avcodec_receive_frame(ctx,f);
+        OSReport("KODI_BUFFER_TRACE receive_done hw=%u got=%u rc=%d\n",(unsigned)hw,*got,r);
         if(r<0)return r;
         // Controllo effettivo del medesimo oracle demux/codec prima del move.
         if(!verify_frame(f,*got,0,hw,NULL))return AVERROR_INVALIDDATA;
@@ -26,6 +28,7 @@ static int pool_receive(AVCodecContext *ctx,AVFrame *f,bool hw,
 
 int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
 {
+    OSReport("KODI_BUFFER_TRACE bridge_alloc hw=%u\n",(unsigned)hw);
     MemIO io={0};
     AVFormatContext *fmt=avformat_alloc_context();
     AVCodecContext *ctx=NULL;
@@ -36,6 +39,7 @@ int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
     bool opened=false;
     unsigned sent=0,got=0;
     int ret=AVERROR(ENOMEM);
+    OSReport("KODI_BUFFER_TRACE bridge_alloc_done hw=%u\n",(unsigned)hw);
     if(!fmt || !pkt || !f || !buf || !callback)goto done;
     pb=avio_alloc_context(buf,IO_BUFFER,0,&io,read_packet,NULL,seek_packet);
     if(!pb)goto done;
@@ -44,10 +48,14 @@ int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
     fmt->flags|=AVFMT_FLAG_CUSTOM_IO;
     const AVInputFormat *mov=av_find_input_format("mov");
     if(!mov){ret=AVERROR_DEMUXER_NOT_FOUND;goto done;}
+    OSReport("KODI_BUFFER_TRACE open_input hw=%u\n",(unsigned)hw);
     ret=avformat_open_input(&fmt,NULL,mov,NULL);
+    OSReport("KODI_BUFFER_TRACE open_input_done hw=%u rc=%d\n",(unsigned)hw,ret);
     if(ret<0)goto done;
     opened=true;
+    OSReport("KODI_BUFFER_TRACE stream_info hw=%u\n",(unsigned)hw);
     ret=avformat_find_stream_info(fmt,NULL);
+    OSReport("KODI_BUFFER_TRACE stream_info_done hw=%u rc=%d\n",(unsigned)hw,ret);
     if(ret<0)goto done;
     uint8_t config[AVCC_CONFIG_CAP];
     size_t config_size=make_avcc_config(config,sizeof(config));
@@ -64,7 +72,9 @@ int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
     }
     const AVCodec *codec=avcodec_find_decoder_by_name(hw?"h264_wiiu":"h264");
     if(!codec){ret=AVERROR_DECODER_NOT_FOUND;goto done;}
+    OSReport("KODI_BUFFER_TRACE codec_alloc hw=%u\n",(unsigned)hw);
     ctx=avcodec_alloc_context3(codec);
+    OSReport("KODI_BUFFER_TRACE codec_alloc_done hw=%u\n",(unsigned)hw);
     if(!ctx){ret=AVERROR(ENOMEM);goto done;}
     ret=avcodec_parameters_to_context(ctx,par);
     if(ret<0)goto done;
@@ -75,9 +85,12 @@ int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
         ret=av_opt_set_int(ctx->priv_data,"wiiu_buffered",1,0);
         if(ret<0)goto done;
     }
+    OSReport("KODI_BUFFER_TRACE codec_open hw=%u\n",(unsigned)hw);
     ret=avcodec_open2(ctx,codec,NULL);
+    OSReport("KODI_BUFFER_TRACE codec_open_done hw=%u rc=%d\n",(unsigned)hw,ret);
     if(ret<0)goto done;
     while((ret=av_read_frame(fmt,pkt))>=0) {
+        OSReport("KODI_BUFFER_TRACE packet_read hw=%u index=%u\n",(unsigned)hw,sent);
         if(!verify_packet(pkt,sent)){ret=AVERROR_INVALIDDATA;goto done;}
         av_buffer_unref(&pkt->opaque_ref);
         pkt->opaque_ref=av_buffer_alloc(sizeof(uint32_t));
@@ -85,7 +98,9 @@ int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
         uint32_t token=token_for(sent,0);
         memcpy(pkt->opaque_ref->data,&token,sizeof(token));
         // Receive dopo ciascun packet: il ring HLE dimostrato non si satura.
+        OSReport("KODI_BUFFER_TRACE send hw=%u index=%u\n",(unsigned)hw,sent);
         ret=avcodec_send_packet(ctx,pkt);
+        OSReport("KODI_BUFFER_TRACE send_done hw=%u index=%u rc=%d\n",(unsigned)hw,sent,ret);
         av_packet_unref(pkt);
         if(ret<0)goto done;
         ++sent;
@@ -104,6 +119,7 @@ int KodiDecodeToPool(bool hw,KodiBufferSink callback,void *opaque)
         (unsigned)hw,sent,before,got);
     ret=0;
 done:
+    OSReport("KODI_BUFFER_TRACE cleanup hw=%u rc=%d\n",(unsigned)hw,ret);
     av_frame_free(&f);
     av_packet_free(&pkt);
     avcodec_free_context(&ctx);
@@ -113,6 +129,7 @@ done:
     }
     if(pb){av_freep(&pb->buffer);avio_context_free(&pb);}
     av_free(buf);
+    OSReport("KODI_BUFFER_TRACE cleanup_done hw=%u rc=%d\n",(unsigned)hw,ret);
     if(ret<0)OSReport("KODI_WIIU_BUFFER_DECODE_ERROR hw=%u rc=%d sent=%u got=%u\n",
         (unsigned)hw,ret,sent,got);
     return ret;
