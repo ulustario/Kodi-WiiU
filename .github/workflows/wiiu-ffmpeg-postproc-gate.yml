@@ -1,0 +1,73 @@
+name: Wii U isolated GPL FFmpeg libpostproc gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ffmpeg-postproc-gate/**'
+      - '.github/workflows/wiiu-ffmpeg-postproc-gate.yml'
+permissions:
+  contents: read
+jobs:
+  reference-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build exact 6.0.1 scalar host reference
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/postproc-host
+          bash ffmpeg-postproc-gate/tests/build_host_reference.sh build/postproc-host-work 2>&1 | tee artifacts/postproc-host/host.log
+          cp build/postproc-host-work/{host-config.h,COPYING.GPLv2,COPYING.LGPLv2.1} artifacts/postproc-host/
+      - name: Publish reference diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ffmpeg-postproc-host-reference
+          path: artifacts/postproc-host/
+          if-no-files-found: warn
+          retention-days: 7
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      FFMPEG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Restore target FFmpeg installed prefix
+        id: cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffmpeg-postproc-prefix
+          key: wiiu-ffmpeg-postproc-601-ppc-f97cca81c09c-${{ hashFiles('ffmpeg-postproc-gate/build.sh') }}
+      - name: Build isolated GPL PPC libpostproc prefix and guest RPX
+        id: build
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/ffmpeg-postproc-gate
+          bash ffmpeg-postproc-gate/build.sh build/ffmpeg-postproc-work build/ffmpeg-postproc-prefix artifacts/ffmpeg-postproc-gate 2>&1 | tee artifacts/ffmpeg-postproc-gate/build.log
+      - name: Save verified installed libraries only
+        if: success() && steps.build.outputs.cache_eligible == 'true' && steps.cache.outputs.cache-hit != 'true' && steps.cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffmpeg-postproc-prefix
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Publish gate and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-ffmpeg-postproc-gate
+          path: artifacts/ffmpeg-postproc-gate/
+          if-no-files-found: warn
+          retention-days: 7
