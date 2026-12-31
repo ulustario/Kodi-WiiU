@@ -63,6 +63,7 @@ jobs:
             xbmc/URL.cpp
             xbmc/utils/UrlOptions.h
             xbmc/utils/Variant.h
+            xbmc/utils/Variant.cpp
             xbmc/threads/SharedSection.h
             xbmc/threads/Condition.h
             xbmc/threads/CriticalSection.h
@@ -162,6 +163,7 @@ jobs:
             xbmc/URL.cpp
             xbmc/utils/UrlOptions.h
             xbmc/utils/Variant.h
+            xbmc/utils/Variant.cpp
             xbmc/threads/SharedSection.h
             xbmc/threads/Condition.h
             xbmc/threads/CriticalSection.h

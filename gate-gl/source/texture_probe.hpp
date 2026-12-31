@@ -11,4 +11,5 @@ struct Result {
   bool pass=false;
 };
 Result Run(GLuint fbo);
+Result RunDistinctEdge(GLuint fbo);
 }

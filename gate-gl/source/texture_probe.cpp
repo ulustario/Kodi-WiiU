@@ -13,12 +13,16 @@ namespace kodi_texture_probe {
 namespace {
 constexpr int W=32,H=32;
 using Color=std::array<unsigned char,4>;
-// BGRA input: colori distinti, ultimo pixel identico nelle due righe.
-// Non dichiarare verificato il caso upstream ClampToEdge con bordi
-// differenti fra righe: il suo puntatore src non avanza nel ciclo.
+// Mantiene il fixture storico, con ultimo pixel identico nelle due righe.
+
 constexpr std::array<Color,6> rgba{{
   {{31,13,7,255}},{{96,160,224,255}},{{220,90,30,255}},
   {{200,20,90,255}},{{50,210,110,255}},{{220,90,30,255}}
+}};
+// Fixture aggiuntivo: il bordo della seconda riga deve differire.
+constexpr std::array<Color,6> distinctRgba{{
+  {{31,13,7,255}},{{96,160,224,255}},{{220,90,30,255}},
+  {{200,20,90,255}},{{50,210,110,255}},{{30,180,210,255}}
 }};
 bool matching(const Color& actual,const Color& want) {
   for(unsigned i=0;i<4;i++)if(std::abs(int(actual[i])-int(want[i]))>3)return false;
@@ -29,7 +33,7 @@ GLuint boundTexture() {
   GLint id=0;glGetIntegerv(GL_TEXTURE_BINDING_2D,&id);return id>0?static_cast<GLuint>(id):0;
 }
 }
-Result Run(GLuint fbo) {
+static Result RunImpl(GLuint fbo,const std::array<Color,6>& colors,bool padded) {
   Result result;
   CGraphicContext context;
   kodi_real_shader_platform::Inputs inputs(context,H);
@@ -51,7 +55,7 @@ Result Run(GLuint fbo) {
   std::array<unsigned char,32> source{};
   source.fill(0x5a); // padding di ingresso da non trattare come pixel
   for(unsigned y=0;y<2;y++)for(unsigned x=0;x<3;x++) {
-    auto c=bgra(rgba[y*3+x]);
+    auto c=bgra(colors[y*3+x]);
     std::copy(c.begin(),c.end(),source.begin()+y*16+x*4);
   }
   const auto saved=source;
@@ -66,7 +70,7 @@ Result Run(GLuint fbo) {
     &&texture->GetWidth()==3&&texture->GetHeight()==2&&texture->GetOriginalWidth()==3
     &&texture->GetOriginalHeight()==2&&texture->HasAlpha()&&texture->GetRows()==2;
   if(result.padding)for(unsigned y=0;y<2;y++)for(unsigned x=0;x<16;x++){
-    auto want=bgra(rgba[y*3+std::min(x,2u)]);
+    auto want=bgra(colors[y*3+std::min(x,2u)]);
     result.padding=std::memcmp(pixels+y*64+x*4,want.data(),4)==0&&result.padding;
   }
   result.sourceUnchanged=source==saved;
@@ -78,7 +82,7 @@ Result Run(GLuint fbo) {
     texture->LoadToGPU();texture->BindToUnit(0);
     result.released=texture->GetPixels()==nullptr;
     result.reused=id&&boundTexture()==id&&glIsTexture(id)==GL_TRUE;
-    const CRect uv(0,0,3.f/16.f,1.f);
+    const CRect uv(0,0,padded?1.f:3.f/16.f,1.f);
     // Corpo DrawQuad originale: selezione shader, attributi, VBO/IBO,
     // tint/alpha e draw GL reali. Nessun CGUITexture base fittizio.
     kodi_texture_platform::DrawQuadOriginalBody(CRect(-.75f,-.75f,.75f,.75f),0xffffffff,texture.get(),&uv);
@@ -98,7 +102,7 @@ Result Run(GLuint fbo) {
   glBindVertexArray(0);glDeleteVertexArrays(1,&vao);
   glDisable(GL_BLEND);
   bool pixelOK=true;
-  for(unsigned i=0;i<rgba.size();i++)pixelOK=matching(result.samples[i].got,rgba[i])&&pixelOK;
+  for(unsigned i=0;i<colors.size();i++)pixelOK=matching(result.samples[i].got,padded?colors[(i/3)*3+2]:colors[i])&&pixelOK;
   pixelOK=matching(result.samples[6].got,{0,255,0,255})&&matching(result.samples[7].got,{26,51,77,102})&&pixelOK;
   kodi_shader_platform::VerifyGLState();
   result.pass=ok&&result.aligned&&result.padding&&result.sourceUnchanged&&result.retained&&result.released&&result.reused
@@ -106,4 +110,6 @@ Result Run(GLuint fbo) {
       &&kodi_shader_platform::ErrorCount()==beforeErrors;
   return result;
 }
+Result Run(GLuint fbo){return RunImpl(fbo,rgba,false);}
+Result RunDistinctEdge(GLuint fbo){return RunImpl(fbo,distinctRgba,true);}
 }

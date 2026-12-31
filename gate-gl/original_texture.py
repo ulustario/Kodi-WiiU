@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import subprocess
 import sys
+from texture_edge_source import fix_clamp
 PIN="a3a448d26b8d560a65655dab2cd122994dc4e146"
 BLOBS={
  "xbmc/guilib/Texture.cpp":"cfc506d48c2ec003e7f8936e48870de71664fbc0",
@@ -35,7 +36,8 @@ def adapt(path,raw):
         data=edit(data,"CServiceBroker::GetRenderSystem()->SupportsNPOT","kodi_texture_platform::SupportsNPOT")
         data=edit(data,"CServiceBroker::GetRenderSystem()->GetMaxTextureSize()","kodi_texture_platform::GetMaxTextureSize()",2)
         data=edit(data,'CLog::Log(LOGERROR, "{} - Could not allocate {} bytes. Out of memory.", __FUNCTION__, size);','kodi_texture_platform::ReportAllocationError(size);')
-        return data
+        # Il bordo di ciascuna riga deve provenire dalla stessa riga.
+        return fix_clamp(data)
     if path=="xbmc/platform/linux/MemUtils.cpp":
         return excerpt(raw,path,'#include "utils/MemUtils.h"\n#include <cstdlib>\n#include <cerrno>\n#include <stdexcept>',((14,40),))+b"}\n}\n"
     if path=="xbmc/guilib/TextureGL.cpp":

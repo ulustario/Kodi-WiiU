@@ -11,7 +11,7 @@ endforeach()
 find_package(fmt 9.1.0 EXACT CONFIG REQUIRED PATHS "${LOG_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(spdlog 1.10.0 EXACT CONFIG REQUIRED PATHS "${LOG_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 set(names ISetting ISettingControl Setting SettingCategoryAccess SettingConditions
-    SettingDependency SettingRequirement SettingSection SettingsManager SettingUpdate BooleanLogic
+    SettingDependency SettingRequirement SettingSection SettingsManager SettingUpdate BooleanLogic Variant
     kodi_settings_utils kodi_settings_mutex kodi_clog_original)
 set(sources)
 foreach(n IN LISTS names)

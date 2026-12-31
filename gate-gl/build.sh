@@ -25,6 +25,23 @@ cmake -S "$root" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
   -DKODI_ROOT="$kodi" -DGX2GL_ROOT="$gx" -DGX2GL_CAFEGLSL_ROOT="$cafe"
+# Prova indipendente del corpo originale e del fix sulla memoria CPU;
+# il test proiettato non pretende un CTexture/GL completo. Il RPX
+# eserciterà separatamente il vero CGLTexture e i texel di padding.
+python3 -B "$root/texture_edge_source.py" "$kodi" "$build/texture-edge-source"
+for mode in original fixed;do
+  "${CXX_FOR_BUILD:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror \
+    -I"$root/tests" -I"$build/texture-edge-source" \
+    "$build/texture-edge-source/$mode.cpp" "$root/tests/texture_edge_host.cpp" \
+    -o "$build/texture-edge-$mode"
+  "$build/texture-edge-$mode" "$mode"
+done | tee "$build/texture-edge-host.log"
+python3 -B "$root/tests/texture_edge_oracle.py"
+# Prova del ramo native CCriticalSection prima della compilazione.
+printf '%s\n' '#include "threads/CriticalSection.h"' | \
+  "$DEVKITPPC/bin/powerpc-eabi-g++" -mcpu=750 -meabi -mhard-float -D__WIIU__ -DTARGET_POSIX \
+  -I"$build/graphic-context-source" -I"$DEVKITPRO/wut/include" -E -x c++ - | \
+  grep -F 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CWiiURecursiveMutex>' > "$build/native-lock-preprocessor.txt"
 # Gate host dello stesso TU staged, nessun emulatore o stub servizi.
 "${CXX_FOR_BUILD:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror \
   -DHAS_GL -DTARGET_WIIU -I"$build/matrix-source" -I"$gx/include" \

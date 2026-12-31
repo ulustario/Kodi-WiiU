@@ -4,6 +4,9 @@ import hashlib
 from pathlib import Path
 import subprocess
 import sys
+# Unico ABI CCriticalSection nativo: riuso il provider OSMutex già collaudato.
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"kodi-critical-gate"))
+import stage_critical
 
 PIN="a3a448d26b8d560a65655dab2cd122994dc4e146"
 BLOBS={
@@ -58,6 +61,8 @@ def stage(kodi,destination,original_manifest,staged_manifest):
             # Nessun membro/dichiarazione della classe modificato.
             data=exact_replace(data,b'#include "ServiceBroker.h"\n#include "WinSystem.h"\n',
                                   b'// Include dei client omessi nel gate autonomo.\n')
+        elif path=="xbmc/threads/CriticalSection.h":
+            data=stage_critical.adapt(path,raw)
         elif path=="xbmc/platform/posix/threads/RecursiveMutex.cpp":
             # Stessa guard già verificata dal gate VideoBuffer: WUT/newlib
             # non espone PTHREAD_PRIO_INHERIT né pthread_mutexattr_setprotocol.
@@ -68,6 +73,12 @@ def stage(kodi,destination,original_manifest,staged_manifest):
         target.parent.mkdir(parents=True,exist_ok=True)
         target.write_bytes(data)
         staged.append(hashline(data,relative))
+    # Lo stesso identico header provider del gate CriticalSection verificato.
+    provider=(Path(__file__).resolve().parents[1]/"kodi-critical-gate/source/wiiu_recursive_mutex.h").read_bytes()
+    if hashlib.sha256(provider).hexdigest()!="9273086986f7217132d415c16483a11acca1d72cd2f7fca71b9e3c6a12bd2658":
+        raise ValueError("Provider OSMutex inatteso")
+    (destination/"wiiu_recursive_mutex.h").write_bytes(provider)
+    staged.append(hashline(provider,"wiiu_recursive_mutex.h"))
     original_manifest.write_text("".join(original))
     staged_manifest.write_text("".join(staged))
     print("KODI_GRAPHIC_CONTEXT_ORIGINAL_STAGE_PASS (solo sottoinsieme)")

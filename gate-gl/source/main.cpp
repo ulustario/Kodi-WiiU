@@ -500,6 +500,17 @@ int main() {
         texture.pass?"PASS":"FAIL",(unsigned)texture.retained,(unsigned)texture.released,(unsigned)texture.reused,
         (unsigned)texture.deferred,(unsigned)texture.flushed,(unsigned)texture.freed);
       ok=texture.pass&&ok;
+      // Prova separata: UV estesa a tutta la texture fisica, non solo l'immagine.
+      const auto edge=kodi_texture_probe::RunDistinctEdge(r.fbo);
+      OSReport("KODI_TEXTURE_EDGE_CPU width=%u height=%u pitch=%u aligned=%u padding=%u source_unchanged=%u\n",
+        edge.width,edge.height,edge.pitch,(unsigned)edge.aligned,(unsigned)edge.padding,(unsigned)edge.sourceUnchanged);
+      for(const auto& sample:edge.samples)
+        OSReport("KODI_TEXTURE_EDGE_PIXEL xy=%d,%d got=%u,%u,%u,%u\n",sample.x,sample.y,
+          (unsigned)sample.got[0],(unsigned)sample.got[1],(unsigned)sample.got[2],(unsigned)sample.got[3]);
+      OSReport("KODI_TEXTURE_EDGE_%s retained=%u released=%u reused=%u deferred=%u flushed=%u freed=%u\n",
+        edge.pass?"PASS":"FAIL",(unsigned)edge.retained,(unsigned)edge.released,(unsigned)edge.reused,
+        (unsigned)edge.deferred,(unsigned)edge.flushed,(unsigned)edge.freed);
+      ok=edge.pass&&ok;
       // CGUITextureGL batch originale con CTextureArray/Map e ownership veri.
       const auto batch=kodi_gui_batch_probe::Run(r.fbo);
       for(unsigned phase=0;phase<batch.phases.size();phase++){

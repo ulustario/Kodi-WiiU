@@ -47,6 +47,7 @@ BLOBS={
     "xbmc/URL.cpp": "99b661e36f835d696f29bc18c6d5541d322843f4",
     "xbmc/utils/UrlOptions.h": "1fa7ac60cfbfd15deb9baf94e1ae244c4984882f",
     "xbmc/utils/Variant.h": "0332048126305f3240fde3373c7f09454737feeb",
+    "xbmc/utils/Variant.cpp": "dcf4f786afc66fd3c2491c7a1b18ebdb73edc972",
     "xbmc/threads/SharedSection.h": "dce371d3b25b0ba4e8b8540d192bb463df69fb7b",
     "xbmc/threads/Condition.h": "3738352bf2b265aa7c675ced1830a580b7a47766",
     "xbmc/threads/CriticalSection.h": "5aaf8aa5892f110cce2415bb5525fd647beeecd9",
@@ -150,6 +151,8 @@ namespace {
     util+=get(url,652,688,b"std::string CURL::Decode(std::string_view strURLData)",b"}")
     out["kodi_settings_utils.cpp"]=util
     report.append("stage original util sha256="+hashlib.sha256(util).hexdigest())
+    out["Variant.cpp"]=data["xbmc/utils/Variant.cpp"]
+    report.append("stage original Variant.cpp sha256="+hashlib.sha256(out["Variant.cpp"]).hexdigest())
     mutex=data["xbmc/platform/posix/threads/RecursiveMutex.cpp"]
     if not host:
         mutex=replace_one(mutex,b"#if !defined(TARGET_ANDROID)\n",b"#if !defined(TARGET_ANDROID) && !defined(__WIIU__)\n","RecursiveMutex.cpp")
