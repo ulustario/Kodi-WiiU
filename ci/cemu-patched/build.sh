@@ -26,11 +26,13 @@ mapfile -t paths < <(git -C "$src" diff --name-only | sort)
 [[ "${paths[1]}" == src/Cafe/HW/Espresso/Interpreter/PPCInterpreterOPC.hpp ]]
 # Eseguibile non-debug, senza LTO Release che pesa molto sul runner;
 # configurazione diagnostica dichiarata, non benchmark né release ufficiale.
+pkg-config --print-errors --modversion hidapi-hidraw
 cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_MODULE_PATH="$root/cmake" \
     -DCMAKE_EXE_LINKER_FLAGS_INIT="-fuse-ld=lld" \
     -DENABLE_VCPKG=OFF -DENABLE_WAYLAND=OFF -DENABLE_FERAL_GAMEMODE=OFF \
-    -DENABLE_DISCORD_RPC=OFF -DENABLE_HIDAPI=OFF -DENABLE_BLUEZ=OFF -DEMULATOR_VERSION_MAJOR=2 -DEMULATOR_VERSION_MINOR=6
+    -DENABLE_DISCORD_RPC=OFF -DEMULATOR_VERSION_MAJOR=2 -DEMULATOR_VERSION_MINOR=6
 cmake --build "$src/build" --target CemuBin --parallel "$(nproc)"
 test -x "$src/bin/Cemu_minsizerel"
 cp "$src/bin/Cemu_minsizerel" "$out/Cemu"
@@ -44,8 +46,9 @@ fi
 {
     echo "source=$pin"
     echo "patch_sha256=$(sha256sum "$root/apply_trap_patch.py" | cut -d' ' -f1)"
+    echo "hidapi_find_module_sha256=$(sha256sum "$root/cmake/Findhidapi.cmake" | cut -d' ' -f1)"
     echo "build_type=MinSizeRel"
-    echo "build_options=ENABLE_VCPKG=OFF ENABLE_WAYLAND=OFF ENABLE_FERAL_GAMEMODE=OFF ENABLE_DISCORD_RPC=OFF ENABLE_HIDAPI=OFF ENABLE_BLUEZ=OFF"
+    echo "build_options=ENABLE_VCPKG=OFF ENABLE_WAYLAND=OFF ENABLE_FERAL_GAMEMODE=OFF ENABLE_DISCORD_RPC=OFF"
     echo "host_platform=$(uname -m)"
     echo "runner_image=${ImageOS:-local} ${ImageVersion:-unknown}"
     git -C "$src" submodule status --recursive
@@ -54,6 +57,8 @@ fi
     cmake --version
 } > "$out/BUILD-PROOF.txt"
 git -C "$src" diff --binary > "$out/Cemu-conditional-trap.patch"
+mkdir -p "$out/build-inputs"
+cp "$root/cmake/Findhidapi.cmake" "$out/build-inputs/Findhidapi.cmake"
 dpkg-query -W > "$out/dpkg-inventory.txt"
 ldd "$out/Cemu" > "$out/ldd-build.txt"
 ! grep -q 'not found' "$out/ldd-build.txt"

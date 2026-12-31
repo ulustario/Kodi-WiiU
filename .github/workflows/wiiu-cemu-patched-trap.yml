@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: ${{ runner.temp }}/cemu-patched
-          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py') }}
+          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/Findhidapi.cmake') }}
       - name: Build source-pinned diagnostic emulator if not cached
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
@@ -133,4 +133,4 @@ jobs:
       - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: ${{ runner.temp }}/cemu-patched
-          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py') }}
+          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/Findhidapi.cmake') }}

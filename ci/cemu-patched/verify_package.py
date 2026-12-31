@@ -37,7 +37,10 @@ def verify(root):
         raise ValueError("Contenuto/limite package non corrispondente")
     proof=(root/"BUILD-PROOF.txt").read_text().splitlines()
     patch_hash=digest(Path(__file__).with_name("apply_trap_patch.py"))
-    for line in ("source="+COMMIT, "patch_sha256="+patch_hash,
+    shim_hash=digest(Path(__file__).with_name("cmake")/"Findhidapi.cmake")
+    if actual.get("build-inputs/Findhidapi.cmake")!=shim_hash:
+        raise ValueError("Modulo CMake HIDAPI non corrispondente")
+    for line in ("source="+COMMIT, "patch_sha256="+patch_hash, "hidapi_find_module_sha256="+shim_hash,
                  "8959e247efc227d7549ff1464a635a841af71f49 src/Cafe/HW/Espresso/Interpreter/PPCInterpreterImpl.cpp",
                  "2f3e5349d18b17d4556641f50a2b89dc3db4871e src/Cafe/HW/Espresso/Interpreter/PPCInterpreterOPC.hpp",
                  "build_type=MinSizeRel"):
