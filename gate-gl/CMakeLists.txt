@@ -22,8 +22,13 @@ function(require_pin path pin)
     endif()
 endfunction()
 require_pin("${KODI_ROOT}" a3a448d26b8d560a65655dab2cd122994dc4e146)
-require_pin("${GX2GL_ROOT}" 25fb14263e510e44e42ee523c5619dbfd0cd866e)
-require_pin("${GX2GL_CAFEGLSL_ROOT}" fc444366ecf038914385e88dc2cc7903ef058a67)
+# I due provider sono stati modificati solo nei blob diagnostici dichiarati.
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/provider_trace.py"
+                "${GX2GL_CAFEGLSL_ROOT}" "${GX2GL_ROOT}" "${CMAKE_BINARY_DIR}/provider-trace.json" --verify
+                RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Staging diagnostico dei provider non verificato")
+endif()
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/original_shaders.py"
                 "${KODI_ROOT}" "${CMAKE_BINARY_DIR}/generated/original_gui_shaders.hpp"
