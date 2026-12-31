@@ -1,0 +1,6 @@
+# Servizio CPU Kodi originale su Wii U
+Gate indipendente del servizio CCPUInfo: classe base e implementazione Kodi originali, dichiarazione completa ServiceBroker e corpi Get/Register/Unregister esatti (354–367). Adattatore Wii U usa OSGetCoreCount e OSGetSystemInfo/coreClockSpeed dal WUT nativo, con confronto indipendente delle API e degli ID. Il solo adattamento di SystemClock.h è l'include verso CLog core reale già verificato, per evitare una seconda ABI di logger.
+
+Feature CPU: maschera conservativa zero, nessuna feature SIMD dichiarata o misurata. Uso CPU non supportato/valore -1 e stringa vuota; temperatura non supportata (non misurata da questo gate). Nessuna simulazione di sensori o performance hardware. Oracolo: valori core/clock uguali a WUT, ID validi/invalidi, default conservativi, registrazione/riferimenti forti/weak expiry e nuova istanza. Non è ancora PPCPUFlags/libpostproc; nessuna integrazione impostazioni/decoder completa.
+
+Build: bash kodi-cpu-service-gate/build.sh <checkout Kodi esatto> <work> <out> nel container devkitPPC fissato dal workflow. Riuso solo del prefix fmt/spdlog verificato. L'RPX deve essere eseguito in entrambi i modi del provider Cemu già verificato; nessun claim hardware reale.
