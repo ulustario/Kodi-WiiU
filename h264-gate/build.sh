@@ -36,6 +36,9 @@ fi
     sha256sum "$DEVKITPRO/cmake/WiiU.cmake" "$DEVKITPPC/bin/powerpc-eabi-gcc" "$DEVKITPRO/tools/bin/elf2rpl" "$DEVKITPRO/tools/bin/wuhbtool"
 } > "$out/toolchain-inventory.txt"
 python3 -B "$root/verify_fixture.py"
+cc -std=c11 -O2 -Wall -Wextra -Werror -I"$root/source" \
+    -I"$repo/ffmpeg-gate/source" "$root/tests/sps_span_test.c" -o "$build/sps_span_host_test"
+"$build/sps_span_host_test"
 # Compila il probe soltanto; l'esecuzione HLE sara' separata.
 cmake -S "$root" -B "$build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \

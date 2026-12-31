@@ -20,4 +20,8 @@ assert max(b-a for a,b in zip(offsets,offsets[1:]))<=1792
 for _,end,typ in units:
     if typ==7:
         assert data[end+1]==66 and data[end+3]==10
-print("KODI_WIIU_H264_FIXTURE_HOST_PASS AU=8 profile=66 level=10")
+# L'SPS termina prima del prefisso PPS; Cemu richiede la fine esatta dell'EBSP.
+sps,pps=units[1:3]
+assert sps==(6,10,7) and pps==(31,35,8)
+assert data[sps[1]+1:pps[0]][-1]==0x80
+print("KODI_WIIU_H264_FIXTURE_HOST_PASS AU=8 profile=66 level=10 SPS=6:31")

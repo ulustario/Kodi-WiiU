@@ -8,6 +8,7 @@
 #include <malloc.h>
 #include <string.h>
 #include "fixture_h264.h"
+#include "annexb_sps.h"
 
 _Static_assert(sizeof(void*)==4,"ABI Wii U PPC32");
 #if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
@@ -151,8 +152,16 @@ int main(void)
     WHBProcInit();
     uint32_t req=0;
     int32_t w=0,h=0;
-    bool ok=check("GetImageSize",H264DECGetImageSize(fixture_h264,
-        (int32_t)sizeof(fixture_h264),0,&w,&h));
+    size_t sps_offset=0,sps_len=0;
+    bool ok=AnnexBFindSps(fixture_h264,au_offset[1],&sps_offset,&sps_len);
+    if(ok) {
+        OSReport("KODI_WIIU_H264_SPS offset=%u length=%u\n",
+            (unsigned)sps_offset,(unsigned)sps_len);
+        // Il parser HLE di Cemu richiede che gli RBSP trailing bits
+        // coincidano con la fine del buffer: passare il solo NAL SPS.
+        ok=check("GetImageSize",H264DECGetImageSize(fixture_h264+sps_offset,
+            (int32_t)sps_len,0,&w,&h));
+    }
     ok=ok && w==FIXTURE_WIDTH && h==FIXTURE_HEIGHT;
     ok=ok && check("MemoryRequirement",H264DECMemoryRequirement(66,10,
         FIXTURE_WIDTH,MAX_HEIGHT,&req));
