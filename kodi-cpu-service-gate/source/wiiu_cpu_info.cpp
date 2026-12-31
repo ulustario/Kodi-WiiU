@@ -4,9 +4,10 @@
 #include <coreinit/systeminfo.h>
 #include <memory>
 
-#if !defined(__WIIU__) || !defined(__powerpc__) || defined(__ALTIVEC__)
-#error "Adattatore CPU specifico Wii U PowerPC senza feature SIMD dichiarate"
+#if !defined(__WIIU__) || !defined(ESPRESSO) || !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
+#error "Adattatore CPU specifico Wii U Espresso big endian"
 #endif
+static_assert(sizeof(void*)==4,"PPC32");
 namespace {
 class CCPUInfoWiiU final : public CCPUInfo
 {
