@@ -1,0 +1,113 @@
+name: Wii U original Kodi CDVDVideoPPFFmpeg gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-postproc-gate/**'
+      - '.github/workflows/wiiu-kodi-postproc-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      LOG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+      FFMPEG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi source files and licenses
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-postproc
+          sparse-checkout: |
+            xbmc/utils/CPUInfo.h
+            xbmc/utils/CPUInfo.cpp
+            xbmc/threads/SystemClock.h
+            xbmc/utils/Temperature.h
+            xbmc/utils/IArchivable.h
+            xbmc/cores/FFmpeg.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoPPFFmpeg.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoPPFFmpeg.cpp
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.h
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.cpp
+            xbmc/cores/VideoPlayer/Interface/StreamInfo.h
+            xbmc/cores/VideoPlayer/Interface/TimingConstants.h
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.h
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.cpp
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.h
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            xbmc/threads/Lockables.h
+            xbmc/threads/CriticalSection.h
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Restore verified GPL postproc installed prefix
+        id: postproc_cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffmpeg-postproc-prefix
+          key: wiiu-ffmpeg-postproc-601-ppc-f97cca81c09c-${{ hashFiles('ffmpeg-postproc-gate/build.sh') }}
+      - name: Restore verified fmt/spdlog installed prefix
+        id: log_cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/kodi-platform-log-prefix
+          key: wiiu-kodi-platform-log-fmt91-spdlog110-ppc-f97cca81c09c-${{ hashFiles('kodi-platform-log-gate/build.sh','kodi-platform-log-gate/patch_spdlog.py') }}
+      - name: Build original CDVDVideoPPFFmpeg with CPU service and SysMem
+        id: build
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/kodi-postproc-gate
+          bash kodi-postproc-gate/build.sh sources/kodi-postproc build/kodi-postproc-work artifacts/kodi-postproc-gate 2>&1 | tee artifacts/kodi-postproc-gate/build.log
+      - name: Save verified installed GPL postproc libraries only
+        if: success() && steps.build.outputs.postproc_cache_eligible == 'true' && steps.postproc_cache.outputs.cache-hit != 'true' && steps.postproc_cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffmpeg-postproc-prefix
+          key: ${{ steps.postproc_cache.outputs.cache-primary-key }}
+      - name: Save verified installed logging libraries only
+        if: success() && steps.build.outputs.log_cache_eligible == 'true' && steps.log_cache.outputs.cache-hit != 'true' && steps.log_cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/kodi-platform-log-prefix
+          key: ${{ steps.log_cache.outputs.cache-primary-key }}
+      - name: Publish gate and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-postproc-gate
+          path: artifacts/kodi-postproc-gate/
+          if-no-files-found: warn
+          retention-days: 7
