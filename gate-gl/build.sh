@@ -48,4 +48,12 @@ cmake -S "$root" -B "$build" -G Ninja \
   "$build/matrix-source/rendering/MatrixGL.cpp" "$root/tests/matrix_host.cpp" \
   -o "$build/matrix-host-test"
 "$build/matrix-host-test"
+# Contesto originale e pthread reali anche su host.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread -DTARGET_POSIX \
+  -isystem "$build/graphic-context-source" \
+  "$build/graphic-context-source/windowing/GraphicContext.cpp" \
+  "$build/graphic-context-source/windowing/Resolution.cpp" \
+  "$build/graphic-context-source/platform/posix/threads/RecursiveMutex.cpp" \
+  "$root/tests/graphic_context_host.cpp" -o "$build/graphic-context-host-test"
+"$build/graphic-context-host-test"
 cmake --build "$build"
