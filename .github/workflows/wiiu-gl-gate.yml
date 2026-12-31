@@ -48,6 +48,12 @@ jobs:
             xbmc/platform/linux/MemUtils.cpp
             xbmc/utils/MemUtils.h
             xbmc/guilib/GUITextureGL.cpp
+            xbmc/guilib/GUITextureGL.h
+            xbmc/guilib/GUITexture.cpp
+            xbmc/guilib/GUITexture.h
+            xbmc/guilib/TextureManager.cpp
+            xbmc/guilib/TextureManager.h
+            xbmc/guilib/guiinfo/GUIInfoColor.h
             xbmc/utils/GLUtils.cpp
             xbmc/utils/GLUtils.h
             xbmc/windowing/GraphicContext.cpp
@@ -162,7 +168,7 @@ jobs:
           "$DEVKITPPC/bin/powerpc-eabi-readelf" -h -S "${output_files[0]}" > "$out/elf-readelf.txt"
           cp "${output_files[1]}" "$out/kodi-wiiu-gl-gate.rpx"
           cp "${output_files[2]}" "$out/kodi-wiiu-gl-gate.wuhb"
-          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 build/gl-gate/original-real-shader.sha256 build/gl-gate/staged-real-shader.sha256 build/gl-gate/original-texture.sha256 build/gl-gate/staged-texture.sha256 "$out/"
+          cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 build/gl-gate/original-real-shader.sha256 build/gl-gate/staged-real-shader.sha256 build/gl-gate/original-texture.sha256 build/gl-gate/staged-texture.sha256 build/gl-gate/original-gui-batch.sha256 build/gl-gate/staged-gui-batch.sha256 "$out/"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_matrix.a > "$out/original-matrix-nm.txt"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CMatrixGL::|glMatrixProject|glMatrixModview' > "$out/linked-matrix-nm.txt"
           grep -F 'CMatrixGL::MultMatrixf' "$out/linked-matrix-nm.txt"
@@ -191,6 +197,14 @@ jobs:
           grep -F 'kodi_texture_platform::DrawQuadOriginalBody' "$out/linked-texture-nm.txt"
           grep -F 'kodi_texture_platform::ReleaseHwTexture' "$out/linked-texture-nm.txt"
           grep -F 'kodi_texture_platform::FlushReleases' "$out/linked-texture-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_gui_batch.a > "$out/original-gui-batch-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGUITextureGL::|CGUITexture::|CTexture(Map|Array)::|kodi_gui_batch_probe::Run|kodi_texture_platform::(LastShaderMode|EnableShader)' > "$out/linked-gui-batch-nm.txt"
+          grep -F 'CGUITextureGL::Begin' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CGUITextureGL::Draw' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CGUITextureGL::End' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CTextureMap::GetTexture' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CTextureMap::Release' "$out/linked-gui-batch-nm.txt"
+          grep -F 'CTextureArray::Free' "$out/linked-gui-batch-nm.txt"
           # I nove file GPL reali, non asset proprietari; stessi hash dell'header.
           (cd sources/kodi && sha256sum --check "$out/original-gui-shaders.sha256")
           while read -r sha path; do

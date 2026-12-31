@@ -25,6 +25,7 @@
 #include "shader_platform.hpp"
 #include "real_shader_probe.hpp"
 #include "texture_probe.hpp"
+#include "gui_batch_probe.hpp"
 
 namespace {
 constexpr int W=32,H=32;
@@ -498,6 +499,21 @@ int main() {
         texture.pass?"PASS":"FAIL",(unsigned)texture.retained,(unsigned)texture.released,(unsigned)texture.reused,
         (unsigned)texture.deferred,(unsigned)texture.flushed,(unsigned)texture.freed);
       ok=texture.pass&&ok;
+      // CGUITextureGL batch originale con CTextureArray/Map e ownership veri.
+      const auto batch=kodi_gui_batch_probe::Run(r.fbo);
+      for(unsigned phase=0;phase<batch.phases.size();phase++){
+        const auto& p=batch.phases[phase];
+        OSReport("KODI_GUI_BATCH_PHASE phase=%u mode=%u vertices=%u indices=%u exact=%u\n",
+          phase,p.mode,p.vertices,p.indices,(unsigned)p.exactIndices);
+        for(const auto& sample:p.samples)
+          OSReport("KODI_GUI_BATCH_PIXEL phase=%u xy=%d,%d got=%u,%u,%u,%u\n",phase,sample.x,sample.y,
+            (unsigned)sample.got[0],(unsigned)sample.got[1],(unsigned)sample.got[2],(unsigned)sample.got[3]);
+      }
+      OSReport("KODI_GUI_BATCH_%s factory=%u clone=%u main_refs=%u diffuse_refs=%u map_released=%u owner_retained=%u diffuse_deferred=%u both_deferred=%u flushed=%u freed=%u\n",
+        batch.pass?"PASS":"FAIL",(unsigned)batch.factory,(unsigned)batch.clone,(unsigned)batch.mainRefs,
+        (unsigned)batch.diffuseRefs,(unsigned)batch.mapReleased,(unsigned)batch.ownerRetained,
+        (unsigned)batch.diffuseDeferred,(unsigned)batch.bothDeferred,(unsigned)batch.flushed,(unsigned)batch.freed);
+      ok=batch.pass&&ok;
       glBindTexture(GL_TEXTURE_2D,r.target);
       glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16,W,H,0,GL_RGBA,GL_SHORT,nullptr);
       fbo16=check("rgba16 alloc")&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE

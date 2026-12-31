@@ -12,19 +12,27 @@ namespace {
 struct PackingSentinel {char byte;void* pointer;};
 static_assert(offsetof(PackingSentinel,pointer)==alignof(void*),"Texture.h pack non deve propagarsi al provider");
 CGraphicContext* activeContext=nullptr;
-CGLShader *solidShader=nullptr,*textureShader=nullptr,*current=nullptr;
+CGLShader *solidShader=nullptr,*textureShader=nullptr,*noBlendShader=nullptr,*multiShader=nullptr,*multiColorShader=nullptr,*current=nullptr;
+ShaderMode lastMode=ShaderMode::DEFAULT;
 std::vector<unsigned> pending;
 bool failed=false;
 }
-Scope::Scope(CGraphicContext& context,CGLShader& solid,CGLShader& textured) {
+Scope::Scope(CGraphicContext& context,CGLShader& solid,CGLShader& textured,
+             CGLShader* noBlend,CGLShader* multi,CGLShader* multiColor) {
   if(activeContext||!pending.empty())std::abort();
-  activeContext=&context;solidShader=&solid;textureShader=&textured;failed=false;
+  activeContext=&context;solidShader=&solid;textureShader=&textured;
+  noBlendShader=noBlend;multiShader=multi;multiColorShader=multiColor;failed=false;lastMode=ShaderMode::DEFAULT;
 }
 Scope::~Scope() {
   // Il chiamante (render thread) deve drenare la coda prima di uscire.
   if(!pending.empty()||current)std::abort();
-  activeContext=nullptr;solidShader=textureShader=nullptr;
+  activeContext=nullptr;solidShader=textureShader=noBlendShader=multiShader=multiColorShader=nullptr;
 }
+CGraphicContext& Context() {
+  if(!activeContext)std::abort();
+  return *activeContext;
+}
+ShaderMode LastShaderMode(){return lastMode;}
 void GetRenderVersion(unsigned int& major,unsigned int& minor) {
   major=minor=0;
   const auto* version=reinterpret_cast<const char*>(glGetString(GL_VERSION));
@@ -75,7 +83,14 @@ void FlushReleases() {
 }
 void EnableShader(ShaderMode mode) {
   if(!activeContext||current)std::abort();
-  current=mode==ShaderMode::TEXTURE?textureShader:solidShader;
+  lastMode=mode;
+  switch(mode){
+    case ShaderMode::DEFAULT:current=solidShader;break;
+    case ShaderMode::TEXTURE:current=textureShader;break;
+    case ShaderMode::TEXTURE_NOBLEND:current=noBlendShader;break;
+    case ShaderMode::MULTI:current=multiShader;break;
+    case ShaderMode::MULTI_BLENDCOLOR:current=multiColorShader;break;
+  }
   GLint program=0,valid=0;
   if(!current||!current->Enable()){failed=true;return;}
   glGetProgramiv(current->ProgramHandle(),GL_VALIDATE_STATUS,&valid);
@@ -84,6 +99,7 @@ void EnableShader(ShaderMode mode) {
 }
 GLint ShaderGetPos(){return current?current->GetPosLoc():-1;}
 GLint ShaderGetCoord0(){return current?current->GetCord0Loc():-1;}
+GLint ShaderGetCoord1(){return current?current->GetCord1Loc():-1;}
 GLint ShaderGetUniCol(){return current?current->GetUniColLoc():-1;}
 void DisableShader() {
   if(current)current->Disable();

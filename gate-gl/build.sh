@@ -57,6 +57,12 @@ cmake -S "$root" -B "$build" -G Ninja \
   -fsyntax-only "$build/texture-source/guilib/Texture.cpp" "$build/texture-source/guilib/TextureGL.cpp" \
   "$build/texture-source/platform/linux/MemUtils.cpp" "$build/texture-source/guilib/GUITextureGL.cpp" \
   "$build/texture-source/utils/GLUtils.cpp" "$root/source/texture_platform.cpp" "$root/source/texture_probe.cpp"
+# Sintassi dei TU batch originali, array/map reali e selettori nativi.
+"${CXX_FOR_BUILD:-g++}" -std=c++17 -Wall -Wextra -Werror -DHAS_GL -DTARGET_WIIU -DTARGET_POSIX -DKODI_GUI_BATCH_GATE \
+  -I"$build/gui-batch-source" -I"$build/texture-source" -I"$build/real-shader-source" -I"$build/shader-class-source" \
+  -I"$build/matrix-source" -isystem "$build/graphic-context-source" -I"$gx/include" -I"$root/source" \
+  -fsyntax-only "$build/gui-batch-source/guilib/TextureManager.cpp" "$build/gui-batch-source/guilib/GUITexture.cpp" \
+  "$build/gui-batch-source/guilib/GUITextureGL.cpp" "$root/source/gui_batch_probe.cpp"
 cmake --build "$build"
 # Il risultato statico viene preparato per la cache solo dopo la build nativa riuscita.
 if [[ -n "${KODI_CAFEGLSL_CACHE_DIR:-}" ]]; then

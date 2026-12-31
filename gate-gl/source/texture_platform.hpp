@@ -8,14 +8,17 @@
 #include <cstddef>
 
 namespace kodi_texture_platform {
-enum class ShaderMode { DEFAULT,TEXTURE };
+enum class ShaderMode { DEFAULT,TEXTURE,TEXTURE_NOBLEND,MULTI,MULTI_BLENDCOLOR };
 class Scope {
 public:
-  Scope(CGraphicContext& context,CGLShader& solid,CGLShader& textured);
+  Scope(CGraphicContext& context,CGLShader& solid,CGLShader& textured,
+        CGLShader* noBlend=nullptr,CGLShader* multi=nullptr,CGLShader* multiColor=nullptr);
   ~Scope();
   Scope(const Scope&)=delete;
   Scope& operator=(const Scope&)=delete;
 };
+CGraphicContext& Context();
+ShaderMode LastShaderMode();
 void GetRenderVersion(unsigned int& major,unsigned int& minor);
 unsigned int GetMaxTextureSize();
 unsigned int GetMinDXTPitch();
@@ -29,6 +32,7 @@ void FlushReleases();
 void EnableShader(ShaderMode mode);
 GLint ShaderGetPos();
 GLint ShaderGetCoord0();
+GLint ShaderGetCoord1();
 GLint ShaderGetUniCol();
 void DisableShader();
 bool ShaderOK();
