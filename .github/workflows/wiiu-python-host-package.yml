@@ -1,0 +1,44 @@
+name: Wii U CPython compact relocatable host build-tool package
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'python-host-cache/**'
+      - '.github/workflows/wiiu-python-host-package.yml'
+permissions:
+  contents: read
+jobs:
+  host_package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi CPython version pin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-python-pin
+          sparse-checkout: |
+            tools/depends/target/python3/PYTHON3-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build exact host tool once then prove relocated compact installed package
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/python-host-package
+          bash python-host-cache/build_package.sh sources/kodi-python-pin/tools/depends/target/python3/PYTHON3-VERSION build/python-host-package artifacts/python-host-package 2>&1 | tee artifacts/python-host-package/build.log
+      - name: Preserve host-only installed package and exact independent proofs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-python-host-package
+          path: artifacts/python-host-package/
+          if-no-files-found: warn
+          retention-days: 7
