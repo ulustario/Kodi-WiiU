@@ -119,7 +119,7 @@ cp "$work/gate/python-core.map" "$out/"
 for symbol in __syscall_tls_create __syscall_tls_set __syscall_tls_get __syscall_tls_delete WiiUTssInit WiiUTssCleanupCurrent WiiUTssShutdown; do
   grep -Eq "^[[:xdigit:]]+[[:space:]]+T[[:space:]]+$symbol$" "$out/linked-symbols.txt" || { echo "Missing strong TSS symbol $symbol";exit 1; }
 done
-grep -F 'wiiu_tss.c.o' "$work/gate/python-core.map" > "$out/tss-linked-object.txt"
+grep -F '/python-tss-gate/source/wiiu_tss.o' "$work/gate/python-core.map" > "$out/tss-linked-object.txt"
 echo 'KODI_PY_CORE_TSS_STRONG_LINK_PASS provider=standalone-qualified hooks=4' | tee "$out/tss-link-proof.txt"
 for symbol in Py_PreInitialize Py_InitializeFromConfig PyImport_AppendInittab PyImport_ImportModule PyObject_CallNoArgs Py_FinalizeEx; do
   grep -Eq "[[:space:]]$symbol$" "$out/linked-symbols.txt" || { echo "Missing CPython symbol $symbol";exit 1; }
