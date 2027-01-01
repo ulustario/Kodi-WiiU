@@ -56,6 +56,17 @@ bash python-core-gate/build_native.sh \
  /percorso/PYTHON3-VERSION build/py-native artifacts/py-native
 ```
 
+### Correzione del primo blocco di compilazione nativa
+
+Il primo job nativo ha configurato correttamente il target PPC big-endian a 32 bit,
+ma newlib in C11 espone `ssize_t` senza la macro `SSIZE_MAX`. Il sorgente
+originale sceglie `ssize_t` in `Include/pyport.h`; solo su Wii U, in assenza
+reale della macro e a parità di larghezza tra `size_t` e puntatore, si usa
+`INTPTR_MAX` come nel ramo originale immediatamente successivo. Il typedef
+nativo rimane invariato. Un assert di compilazione sul vero target verifica
+larghezza 32 bit, segno e i limiti `[-2147483648,2147483647]` prima di
+compilare l'interprete. Nessuna dichiarazione di funzione inventata.
+
 ## Requisiti Kodi reali: integrazione successiva, non simulata
 
 1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)

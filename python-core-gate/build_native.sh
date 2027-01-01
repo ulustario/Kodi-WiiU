@@ -42,6 +42,21 @@ grep -Eq '^#define WORDS_BIGENDIAN 1$' "$out/target-config-macros.txt"
 grep -Eq '^#define SIZEOF_VOID_P 4' "$work/target/pyconfig.h"
 grep -Eq '^MACHDEP[[:space:]]*=[[:space:]]*wiiu$' "$work/target/Makefile"
 grep -Eq '^DYNLOADFILE[[:space:]]*=[[:space:]]*dynload_stub.o$' "$work/target/Makefile"
+# Prove the actual signed target ABI before compiling CPython. Never
+# supply a fabricated capability or substitute an unchecked integer macro.
+cat > "$work/ssize-abi.c" <<'C'
+#include <Python.h>
+#include <stdint.h>
+_Static_assert(sizeof(ssize_t) == 4, "native ssize_t width");
+_Static_assert((ssize_t)-1 < 0, "native ssize_t signedness");
+_Static_assert(sizeof(Py_ssize_t) == sizeof(ssize_t), "Python ssize ABI");
+_Static_assert(sizeof(size_t) == sizeof(intptr_t), "equal size and pointer widths");
+_Static_assert(PY_SSIZE_T_MAX == INT32_MAX, "signed upper limit");
+_Static_assert(PY_SSIZE_T_MIN == INT32_MIN, "signed lower limit");
+C
+"$ppc-gcc" -std=c11 $flags -I"$DEVKITPRO/wut/include" -I"$work/target" -I"$src/Include" \
+  -c "$work/ssize-abi.c" -o "$work/ssize-abi.o" > "$out/target-ssize-abi.log" 2>&1
+printf 'KODI_PY_CORE_SSIZE_ABI_PASS signed=1 bytes=4 max=2147483647 min=-2147483648\n' | tee -a "$out/target-ssize-abi.log"
 make -C "$work/target" -j"$(nproc)" libpython3.11.a > "$out/target-build.log" 2>&1
 lib="$work/target/libpython3.11.a"
 "$ppc-readelf" -h "$lib" > "$out/target-archive-headers.txt"

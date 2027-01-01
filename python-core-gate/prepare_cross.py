@@ -39,6 +39,24 @@ def main():
         after = patch(before.decode()).encode()
         path.write_bytes(after)
         proofs += [f'{name} original_sha256={sha(before)} staged_sha256={sha(after)}']
+    # devkitPPC newlib (strict C11) exposes ssize_t but not the POSIX
+    # SSIZE_MAX macro. Keep the genuine typedef and use the same intptr_t
+    # limit already used in CPython's immediately following equal-size branch.
+    port = a.source / 'Include/pyport.h'
+    before = port.read_bytes()
+    if sha(before) != 'f8fa1c9299295b22feae7654cdae6122a27f6db0f4eb158c53b7677105bed4f0':
+        raise ValueError('Wrong source hash Include/pyport.h')
+    needle = b'#   define PY_SSIZE_T_MAX SSIZE_MAX\n'
+    if before.count(needle) != 1:
+        raise ValueError('Unexpected CPython 3.11.7 ssize_t limit')
+    replacement = (b'#   if defined(__WIIU__) && !defined(SSIZE_MAX) && SIZEOF_VOID_P == SIZEOF_SIZE_T\n'
+                   b'#       define PY_SSIZE_T_MAX INTPTR_MAX\n'
+                   b'#   else\n'
+                   b'#       define PY_SSIZE_T_MAX SSIZE_MAX\n'
+                   b'#   endif\n')
+    after = before.replace(needle, replacement, 1)
+    port.write_bytes(after)
+    proofs += [f'Include/pyport.h original_sha256={sha(before)} staged_sha256={sha(after)}']
     # Explicit exclusion of network/crypto, dynamic native add-on loading and
     # subprocess in this offline proof. Required CPython bootstrap modules are not replaced.
     setup = a.source / 'Modules/Setup.local'
