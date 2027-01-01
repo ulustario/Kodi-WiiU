@@ -1,0 +1,71 @@
+name: Wii U Kodi original codec software metadata host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-metadata-gate/**'
+      - '.github/workflows/wiiu-kodi-metadata-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi metadata and dependency pins
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-settings
+          sparse-checkout: |
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h
+            xbmc/cores/VideoPlayer/DVDResource.h
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.h
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.cpp
+            xbmc/cores/DataCacheCore.h
+            xbmc/cores/DataCacheCore.cpp
+            xbmc/threads/CriticalSection.h
+            xbmc/threads/Lockables.h
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            tools/depends/target/ffmpeg/FFMPEG-VERSION
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.h
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build and execute exact original metadata path on host
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/metadata-host
+          bash kodi-metadata-gate/build_host.sh sources/kodi-settings build/metadata-host-work artifacts/metadata-host 2>&1 | tee artifacts/metadata-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-metadata-host
+          path: artifacts/metadata-host/
+          if-no-files-found: warn
+          retention-days: 7
