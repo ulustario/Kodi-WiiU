@@ -1,0 +1,80 @@
+name: Wii U original static XML using qualified CPython installed cache
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-python-xml-cached-gate.yml'
+      - 'python-xml-stdlib-gate/build_cached_native.sh'
+      - 'python-xml-stdlib-gate/configure_native.sh'
+      - 'python-xml-stdlib-gate/extend_archive.py'
+      - 'python-xml-stdlib-gate/CMakeLists.txt'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      QUALIFIED_RUN: '53153678409'
+      QUALIFIED_SHA: 'c86bcdc1790894e4328351210ab73d4645d18e71'
+      CACHE_KEY: python-core-wiiu-v1-9b22ebe414568ebbbd81c4120f58f630ccb0ce0eb246134ad5446c24540fcf5c-21ea3aa24ae23ac76fb9d5014f333b85b9ecea78202a67e227c920271e96d185
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi CPython version pin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-python-pin
+          sparse-checkout: |
+            tools/depends/target/python3/PYTHON3-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify completed exact both-CPU package and restored cache proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/python-xml-native
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN" | tee artifacts/python-xml-native/cache-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["QUALIFIED_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN/jobs" | tee artifacts/python-xml-native/cache-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert j["total_count"]==4 and set(a)=={"guest (jit, 180)","guest (interp, 600)","cache_save","cache_verified"} and set(a.values())=={"success"}'
+      - name: Restore exact verified compact installed base on host
+        id: base_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/python-base-native/install
+          key: ${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+      - name: Verify real cache hit and installed hashes before mounting read-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ steps.base_cache.outputs.cache-hit }}" = true
+          python3 -B ci/python-base-cache-cemu/gate.py --verify-install-only --artifact "$RUNNER_TEMP/python-base-native/install" | tee artifacts/python-xml-native/cache-hit-proof.txt
+          echo "KODI_PY_BASE_CACHE_REAL_HIT identity=$CACHE_KEY" | tee -a artifacts/python-xml-native/cache-hit-proof.txt
+      - name: Compile only original XML additions using pinned compiler and read-only cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --env GITHUB_ACTIONS=true --env GITHUB_SHA="$GITHUB_SHA" \
+            --mount type=bind,source="$GITHUB_WORKSPACE",target=/repo \
+            --mount type=bind,source="$RUNNER_TEMP/python-base-native/install",target=/qualified,readonly \
+            --workdir /repo devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170 \
+            bash python-xml-stdlib-gate/build_cached_native.sh sources/kodi-python-pin/tools/depends/target/python3/PYTHON3-VERSION build/python-xml-native artifacts/python-xml-native /qualified 2>&1 | tee artifacts/python-xml-native/build.log
+      - name: Verify reusable installed package still byte-identical after native build
+        if: always() && steps.base_cache.outputs.cache-hit == 'true'
+        shell: bash
+        run: python3 -B ci/python-base-cache-cemu/gate.py --verify-install-only --artifact "$RUNNER_TEMP/python-base-native/install" | tee artifacts/python-xml-native/cache-post-proof.txt
+      - name: Preserve native ABI RPX proof, cache timing and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-python-xml-cached-gate
+          path: artifacts/python-xml-native/
+          if-no-files-found: warn
+          retention-days: 7
