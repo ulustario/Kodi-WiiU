@@ -1,0 +1,3 @@
+# Gate host GNU libiconv 1.17
+
+Libreria esatta del pin Kodi `a3a448d26b8d560a65655dab2cd122994dc4e146`, Makefile blob `b63d6978fb04c01f2476c167ae4d99344e5b5096`. Archivio ufficiale del mirror Kodi verificato SHA512; configurazione statica, encodings extra, NLS disabilitato. La prova API reale usa soltanto dati sintetici, UTF16 BE/LE, UCS4 BE/LE, scalar emoji, CP1252, EILSEQ/EINVAL/E2BIG e ripresa del buffer, chiusura descrittore. Include licenze upstream e prova link al vero libiconv; nessuna affermazione sul CCharsetConverter/CharsetDetection/LangInfo completo e nessun servizio fittizio. Host prima della verifica PPC.
