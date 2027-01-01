@@ -1,0 +1,88 @@
+name: Wii U FFmpeg6 to AX finite audio on verified Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-kodi-ffaudio-ax-cemu.yml'
+      - 'ci/kodi-ffaudio-ax-cemu/gate.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      BUILD_RUN: '53141241776'
+      ARTIFACT_ID: '18402201633'
+      PATCHED_RUN: '52970184854'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Restore only the previously runtime-tested trap provider package
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-patched
+          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-05ea2a5648d5633aa36b0a9be37ce100f49ea78168539a0eafa5728b933e927b
+      - name: Recover the exact verified package if the cache missed
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-experiment-package
+          path: ${{ runner.temp }}/cemu-patched
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PATCHED_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact native FFmpeg audio RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-ffaudio-ax-gate
+          path: ${{ runner.temp }}/ffaudio-ax-input
+          repository: ${{ github.repository }}
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Obtain exact external GitHub run and artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/ffaudio-ax-guest
+          for kind in native provider;do
+            case "$kind" in native) id="$BUILD_RUN";; provider) id="$PATCHED_RUN";;esac
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id" > "artifacts/ffaudio-ax-guest/$kind-run.json"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "artifacts/ffaudio-ax-guest/$kind-artifacts.json"
+          done
+      - name: Verify the immutable Cemu package and install only actual runtime dependencies
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-patched/verify_package.py "$RUNNER_TEMP/cemu-patched"
+          python3 -B ci/cemu-verified-runtime/install_runtime_deps.py --package "$RUNNER_TEMP/cemu-patched" --output artifacts/ffaudio-ax-guest
+          python3 -B ci/kodi-ffaudio-ax-cemu/gate.py --self-test
+      - name: Run actual decoder and AX clock ownership oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/kodi-ffaudio-ax-cemu/gate.py --package "$RUNNER_TEMP/cemu-patched" \
+              --artifact "$RUNNER_TEMP/ffaudio-ax-input" --mode "${{ matrix.mode }}" --output artifacts/ffaudio-ax-guest \
+              --native-run artifacts/ffaudio-ax-guest/native-run.json --native-artifacts artifacts/ffaudio-ax-guest/native-artifacts.json \
+              --provider-run artifacts/ffaudio-ax-guest/provider-run.json --provider-artifacts artifacts/ffaudio-ax-guest/provider-artifacts.json \
+              --deps-proof artifacts/ffaudio-ax-guest/runtime-deps-proof.json
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-ffaudio-ax-cemu-${{ matrix.mode }}
+          path: artifacts/ffaudio-ax-guest/
+          if-no-files-found: warn
+          retention-days: 7
+
