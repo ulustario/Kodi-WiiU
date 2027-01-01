@@ -1,0 +1,6 @@
+# Gate etichetta originale per CGUIImage
+La classe originale `CGUIInfoLabel` dal commit Kodi `a3a448d26b8d560a65655dab2cd122994dc4e146` mantiene parser, porzioni e cache. Si riusano `StringUtils::FindEndBracket`, `Split` e la vera Replace del gate CLog. Le sole sostituzioni sono i confini espliciti del provider di etichette, immagini, localizzazione e variabili. Le stringhe costanti funzionano senza provider; le chiamate non collegate falliscono esplicitamente. Le callback delle fixture sono input sintetici, non un manager GUI o skin fittizio.
+
+I 24 controlli includono path costanti e fallback, sostituzioni e parentesi annidate, escape di virgolette e backslash, ordinamento delle sostituzioni, aggiornamento label/immagine, fallback e variabile contestuale. Quattro diagnostiche originali CLog verificano i casi malformati e la variabile mancante. Non si dichiara un motore di skin completo, servizi dinamici reali, esecuzione di add-on, oggetti file, GUI o rendering. Lo scopo è rendere disponibile il percorso reale delle etichette del futuro controllo immagine.
+
+Build: container devkitPro fissato e checkout Kodi esatto dal workflow. `bash kodi-image-label-gate/build.sh <checkout_Kodi> <work> <out>`. Riutilizza il prefisso fmt/spdlog già provato; nessun nuovo cache save.
