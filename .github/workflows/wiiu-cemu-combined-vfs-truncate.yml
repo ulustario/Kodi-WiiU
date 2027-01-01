@@ -1,0 +1,656 @@
+name: Wii U Cemu combined VFS truncate and CR register preservation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ci/cemu-combined-vfs-truncate/**'
+      - '.github/workflows/wiiu-cemu-combined-vfs-truncate.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      cache_hit: ${{ steps.cache.outputs.cache-hit }}
+      binary_sha: ${{ steps.package.outputs.binary_sha }}
+      manifest_sha: ${{ steps.package.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install system build dependencies from upstream CMake requirements
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Test exact patch functions and all TO masks
+        run: |
+          ulimit -c 0
+          python3 -B ci/cemu-patched/check_trap_logic.py
+          python3 -B ci/cemu-patched/test_probe.py
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py --check-pins
+          python3 -B ci/cemu-sd-experiment/remount_oracle.py
+      - name: Restore only a previously runtime-tested binary package
+        id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          key: cemu-combined-vfs-truncate-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/**','ci/cemu-clear-experiment/**','ci/cemu-readback-views-experiment/**','ci/cemu-sd-experiment/**','ci/cemu-combined-vfs-truncate/**','ci/cemu-fsa-truncate-source/**','ci/cemu-cr-livein-source/**','ci/cr-preserve/run.py','ci/kodi-python-core-tss-cemu/gate.py','ci/vfs-abi-cemu/gate.py','ci/gl-image-ui-verified/gate.py','ci/local-app-cemu/**','kodi-local-app-gate/tests/oracle.py','ci/cemu-verified-runtime/launcher.py','ci/kodi-local-file-playback-mask-cemu/run.py') }}
+      - name: Build source-pinned diagnostic emulator if not cached
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/cemu-combined-vfs-truncate-build
+          bash ci/cemu-combined-vfs-truncate/build.sh "$RUNNER_TEMP/cemu-src" "$RUNNER_TEMP/cemu-combined-vfs-truncate" 2>&1 | tee artifacts/cemu-combined-vfs-truncate-build/build.log
+      - name: Verify experimental package including all exact patches
+        id: package
+        run: |
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee /tmp/cemu-combined-vfs-truncate-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-combined-vfs-truncate-ldd.txt
+          echo "binary_sha=$(sha256sum "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "manifest_sha=$(sha256sum "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-build-log
+          path: artifacts/cemu-combined-vfs-truncate-build/
+          if-no-files-found: ignore
+          retention-days: 7
+  emulator:
+    needs: build
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Reuse the exact five PPC RPXs from stock run 52966219991
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-trap-build
+          path: ${{ runner.temp }}/trap-input
+          repository: ${{ github.repository }}
+          run-id: 52966219991
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify package and linked libraries
+        run: |
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee /tmp/cemu-combined-vfs-truncate-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-combined-vfs-truncate-ldd.txt
+      - name: Run immutable probes including taken negative controls
+        shell: bash
+        run: |
+          ulimit -c 0
+          mkdir -p artifacts/cemu-combined-vfs-truncate-guest
+          rc=0
+          for case in control tw twi tw_taken twi_taken; do
+            if ! xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-patched/run_probe.py --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+              --artifact "$RUNNER_TEMP/trap-input" --case "$case" --mode "${{ matrix.mode }}" \
+              --output "artifacts/cemu-combined-vfs-truncate-guest/$case"; then
+              rc=1
+            fi
+          done
+          exit "$rc"
+      - name: Preserve actual positive and negative diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-${{ matrix.mode }}
+          path: artifacts/cemu-combined-vfs-truncate-guest/
+          if-no-files-found: warn
+          retention-days: 7
+  screen:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+      NATIVE_RUN: '53138386897'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout historical pinned original oracle and launcher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a4c30e609e53c287b1bb050833451e190ea5210
+          path: immutable-oracles
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Reuse exact already verified full Screen RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-gl-gate
+          path: ${{ runner.temp }}/screen-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify native provenance and same build package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/cemu-combined-vfs-truncate-screen
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" > artifacts/cemu-combined-vfs-truncate-screen/native-run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" > artifacts/cemu-combined-vfs-truncate-screen/native-artifacts.json
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee artifacts/cemu-combined-vfs-truncate-screen/ldd.txt
+          ! grep -q 'not found' artifacts/cemu-combined-vfs-truncate-screen/ldd.txt
+      - name: Replay all original GUI, hidden-clear, XBT, widget and Screen checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-readback-views-experiment/run_screen.py --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+              --artifact "$RUNNER_TEMP/screen-native" --output artifacts/cemu-combined-vfs-truncate-screen \
+              --native-run artifacts/cemu-combined-vfs-truncate-screen/native-run.json --native-artifacts artifacts/cemu-combined-vfs-truncate-screen/native-artifacts.json \
+              --oracle-root immutable-oracles --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-screen
+          path: artifacts/cemu-combined-vfs-truncate-screen/
+          if-no-files-found: warn
+          retention-days: 7
+  app:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+      NATIVE_RUN: '53138964955'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout historical pinned original oracle and launcher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a4c30e609e53c287b1bb050833451e190ea5210
+          path: immutable-oracles
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Reuse exact unchanged app RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-local-app
+          path: ${{ runner.temp }}/app-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify native provenance and same build package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/cemu-combined-vfs-truncate-app
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" > artifacts/cemu-combined-vfs-truncate-app/native-run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" > artifacts/cemu-combined-vfs-truncate-app/native-artifacts.json
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee artifacts/cemu-combined-vfs-truncate-app/ldd.txt
+          ! grep -q 'not found' artifacts/cemu-combined-vfs-truncate-app/ldd.txt
+          python3 -B ci/cemu-readback-views-experiment/run_app.py --self-test --oracle-root immutable-oracles
+      - name: Replay unchanged app with exact touch, decode, 4.1M pixels and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-readback-views-experiment/run_app.py --mode "${{ matrix.mode }}" --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+              --artifact "$RUNNER_TEMP/app-native" --output artifacts/cemu-combined-vfs-truncate-app \
+              --native-run artifacts/cemu-combined-vfs-truncate-app/native-run.json --native-artifacts artifacts/cemu-combined-vfs-truncate-app/native-artifacts.json \
+              --oracle-root immutable-oracles --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual app diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-app-${{ matrix.mode }}
+          path: artifacts/cemu-combined-vfs-truncate-app/
+          if-no-files-found: warn
+          retention-days: 7
+  sd-remount:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Verify completed exact remount native run and artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53140764440" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["head_sha"]=="aa6acfaac3f484d3876fe995bb55a77c8d7c1dc5" and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18402640310" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53140764440 and j["digest"]=="sha256:8b3f8d97de8cba5ac59e739c1130d4f8e6c2e2e796193fb0d88f2a7c1e2b67e6" and not j["expired"]'
+      - name: Reuse immutable genuine native SD remount RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-cemu-sd-remount-gate
+          path: ${{ runner.temp }}/remount-native
+          repository: ${{ github.repository }}
+          run-id: 53140764440
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify provider and linked libraries
+        run: |
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee /tmp/cemu-combined-vfs-truncate-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-combined-vfs-truncate-ldd.txt
+          python3 -B ci/cemu-sd-experiment/remount_oracle.py
+      - name: Run actual high-level SD unmount and remount guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          mkdir -p artifacts/cemu-combined-vfs-truncate-remount
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-sd-experiment/run_sd.py --case remount --mode "${{ matrix.mode }}" \
+              --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --artifact "$RUNNER_TEMP/remount-native" \
+              --output artifacts/cemu-combined-vfs-truncate-remount --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual SD lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-remount-${{ matrix.mode }}
+          path: artifacts/cemu-combined-vfs-truncate-remount/
+          if-no-files-found: warn
+          retention-days: 7
+  sd-playback:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Verify exact original host/native playback run and artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53143621944" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["head_sha"]=="46a3a550284e2b14c7231b7123435606fa4e29dd" and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18402763272" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53143621944 and j["digest"]=="sha256:6b89aacfb295f075a7cd4482ec4114a4a37508e0cd1fd29025723c68c8aef377" and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18402149359" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53143621944 and j["digest"]=="sha256:2e6e4cf2deaf5bbbfac7c1ebfaccca378115c3099a0a6b5e5f6eb8271a21e230" and not j["expired"]'
+      - name: Reuse the exact original SD playback RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-local-file-playback-gate
+          path: ${{ runner.temp }}/sd-native
+          repository: ${{ github.repository }}
+          run-id: 53143621944
+          github-token: ${{ github.token }}
+      - name: Reuse original genuine host playback proof
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-local-file-playback-host
+          path: ${{ runner.temp }}/sd-host
+          repository: ${{ github.repository }}
+          run-id: 53143621944
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify candidate package
+        run: |
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee /tmp/cemu-combined-vfs-truncate-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-combined-vfs-truncate-ldd.txt
+      - name: Replay corrected SD playback strict 17 markers in both modes
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          mkdir -p artifacts/cemu-combined-vfs-truncate-playback
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-combined-vfs-truncate/run_sd_playback.py --mode "${{ matrix.mode }}" \
+              --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --artifact "$RUNNER_TEMP/sd-native" --host "$RUNNER_TEMP/sd-host" \
+              --output artifacts/cemu-combined-vfs-truncate-playback --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual SD playback regression
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-playback-${{ matrix.mode }}
+          path: artifacts/cemu-combined-vfs-truncate-playback/
+          if-no-files-found: warn
+          retention-days: 7
+  vfs:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: jit
+            seconds: 180
+          - mode: interp
+            seconds: 600
+    env:
+      NATIVE_RUN: '53146326321'
+      NATIVE_ARTIFACT: '18405080009'
+      NATIVE_DIGEST: 'sha256:8c074c2c74560e9bfd930f2ad053c9059a2d6181919c2da0a7d9e2ca54943e22'
+      NATIVE_SHA: 'e35819439a66d1315b14e2a4e29848a53c92cc0b'
+      HOST_ARTIFACT: '18404886276'
+      HOST_DIGEST: 'sha256:bbd5e78c501fd34b525187867e3fd06b144e9976cf9fb62680536c7149971649'
+      CEMU_SHA: ${{ needs.build.outputs.binary_sha }}
+      MANIFEST_SHA: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed immutable native VFS build and verified provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/vfs-abi-guest
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | tee artifacts/vfs-abi-guest/native-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/jobs" | tee artifacts/vfs-abi-guest/native-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert a.get("host")=="success" and a.get("native")=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | tee artifacts/vfs-abi-guest/native-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$HOST_ARTIFACT" | tee artifacts/vfs-abi-guest/host-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["HOST_DIGEST"] and not j["expired"]'
+          python3 -B ci/vfs-abi-cemu/gate.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Reuse exact native VFS RPX without rebuild
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-vfs-abi-native
+          path: ${{ runner.temp }}/vfs-abi-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact successful host evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-vfs-abi-host
+          path: ${{ runner.temp }}/vfs-abi-host
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify same-run rebuilt provider and exact unchanged VFS oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/cemu-patched/install_deps.sh
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$CEMU_SHA" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$MANIFEST_SHA" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee artifacts/vfs-abi-guest/ldd.txt
+          ! grep -q 'not found' artifacts/vfs-abi-guest/ldd.txt
+          python3 -B ci/vfs-abi-cemu/gate.py --verify-only --artifact "$RUNNER_TEMP/vfs-abi-native" --host "$RUNNER_TEMP/vfs-abi-host"
+      - name: Execute exact VFS RPX with mounted synthetic SD fixture and actual guest exit
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/cemu-combined-vfs-truncate/run_vfs.py --provider-run "$GITHUB_RUN_ID" --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+            --artifact "$RUNNER_TEMP/vfs-abi-native" --host "$RUNNER_TEMP/vfs-abi-host" \
+            --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA" --mode "${{ matrix.mode }}" \
+            --seconds "${{ matrix.seconds }}" --output artifacts/vfs-abi-guest
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-vfs-${{ matrix.mode }}
+          path: artifacts/vfs-abi-guest/
+          if-no-files-found: warn
+          retention-days: 7
+  cr-preserve:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      CEMU_SHA: ${{ needs.build.outputs.binary_sha }}
+      MANIFEST_SHA: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Verify exact original CR native artifact and actual interpreter baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/cr-preserve
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53148527431" | tee artifacts/cr-preserve/native-run.json | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["head_sha"]=="501e174ed6dd862093a85a9927eb77c83376e7fd" and j["conclusion"]=="failure"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53148527431/jobs" | tee artifacts/cr-preserve/native-jobs.json | python3 -c 'import json,sys;j=json.load(sys.stdin);a={x["name"]:x["conclusion"] for x in j["jobs"]};assert a=={"build":"success","guest (interp)":"success","guest (jit)":"failure"}'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18404189141" | tee artifacts/cr-preserve/native-artifact.json | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53148527431 and j["digest"]=="sha256:4b27d9182c34e78ec17b85b7d814da8f0dcebcef5573e71c6af2d7f74d4e1f98" and not j["expired"]'
+      - name: Reuse exact immutable CR reproducer RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-cr-preserve-native
+          path: ${{ runner.temp }}/cr-preserve-native
+          repository: ${{ github.repository }}
+          run-id: 53148527431
+          github-token: ${{ github.token }}
+      - name: Verify provider and install original runtime dependencies
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$CEMU_SHA" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$MANIFEST_SHA" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          python3 -B ci/cemu-combined-vfs-truncate/run_cr.py --install-only --provider-run "$GITHUB_RUN_ID" --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --output artifacts/cr-preserve --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA"
+      - name: Execute actual 4096-round CR reproducer without changes
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/cemu-combined-vfs-truncate/run_cr.py --provider-run "$GITHUB_RUN_ID" --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --output artifacts/cr-preserve --artifact "$RUNNER_TEMP/cr-preserve-native" --mode "${{ matrix.mode }}" --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA"
+      - name: Preserve actual CR regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-cr-${{ matrix.mode }}
+          path: artifacts/cr-preserve/
+          if-no-files-found: warn
+          retention-days: 7
+  python-core:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: jit
+            seconds: 180
+          - mode: interp
+            seconds: 600
+    env:
+      NATIVE_RUN: '53146624533'
+      NATIVE_ARTIFACT: '18404482244'
+      NATIVE_DIGEST: 'sha256:07aaf2b40e0f0522a39d678f22472e79ebd5bdc804692bd5f2cae82da14972ff'
+      NATIVE_SHA: '1a5bc8b2c876e147f0985dc10711133cb7cf18d2'
+      HOST_ARTIFACT: '18404792107'
+      HOST_DIGEST: 'sha256:ded25b6accb43a337b44d2bbb172852ee4a9db48d0698c28375958a3aaaada77'
+      CEMU_SHA: ${{ needs.build.outputs.binary_sha }}
+      MANIFEST_SHA: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed immutable original CPython build and verified provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/python-core-guest
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | tee artifacts/python-core-guest/native-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/jobs" | tee artifacts/python-core-guest/native-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert a.get("host")=="success" and a.get("native")=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | tee artifacts/python-core-guest/native-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$HOST_ARTIFACT" | tee artifacts/python-core-guest/host-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["HOST_DIGEST"] and not j["expired"]'
+          python3 -B ci/kodi-python-core-tss-cemu/gate.py --self-test
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Reuse exact native interpreter RPX without rebuild
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-python-core-gate
+          path: ${{ runner.temp }}/python-core-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact successful host evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-python-core-host
+          path: ${{ runner.temp }}/python-core-host
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify same-run rebuilt provider and exact unchanged Python oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/cemu-patched/install_deps.sh
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$CEMU_SHA" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$MANIFEST_SHA" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          ldd "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | tee artifacts/python-core-guest/ldd.txt
+          ! grep -q 'not found' artifacts/python-core-guest/ldd.txt
+          python3 -B ci/kodi-python-core-tss-cemu/gate.py --verify-only --artifact "$RUNNER_TEMP/python-core-native" --host "$RUNNER_TEMP/python-core-host"
+      - name: Execute exact CPython diagnostic, preserve allocator trace and explicit guest exit
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/cemu-combined-vfs-truncate/run_python.py --provider-run "$GITHUB_RUN_ID" --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+            --artifact "$RUNNER_TEMP/python-core-native" --host "$RUNNER_TEMP/python-core-host" \
+            --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA" --mode "${{ matrix.mode }}" \
+            --seconds "${{ matrix.seconds }}" --output artifacts/python-core-guest
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-combined-vfs-truncate-python-${{ matrix.mode }}
+          path: artifacts/python-core-guest/
+          if-no-files-found: warn
+          retention-days: 7
+  cache_verified:
+    needs: [build, emulator, screen, app, sd-remount, sd-playback, vfs, cr-preserve, python-core]
+    if: needs.build.outputs.cache_hit != 'true'
+    runs-on: ubuntu-24.04
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+      - name: Verify and save only successful patched package
+        run: |
+          python3 -B ci/cemu-combined-vfs-truncate/verify_combined_package.py "$RUNNER_TEMP/cemu-combined-vfs-truncate"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-combined-vfs-truncate/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          key: cemu-combined-vfs-truncate-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/**','ci/cemu-clear-experiment/**','ci/cemu-readback-views-experiment/**','ci/cemu-sd-experiment/**','ci/cemu-combined-vfs-truncate/**','ci/cemu-fsa-truncate-source/**','ci/cemu-cr-livein-source/**','ci/cr-preserve/run.py','ci/kodi-python-core-tss-cemu/gate.py','ci/vfs-abi-cemu/gate.py','ci/gl-image-ui-verified/gate.py','ci/local-app-cemu/**','kodi-local-app-gate/tests/oracle.py','ci/cemu-verified-runtime/launcher.py','ci/kodi-local-file-playback-mask-cemu/run.py') }}
