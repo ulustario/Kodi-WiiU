@@ -16,6 +16,9 @@ target_compile_features(kodi-wiiu-charset-static-gate PRIVATE cxx_std_17)
 # Il core Kodi/fmt 9 usa stringhe runtime in C++17; il default del GCC recente e' C++23.
 set_target_properties(kodi-wiiu-charset-static-gate PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
 target_compile_options(kodi-wiiu-charset-static-gate PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+# Interfaccia originale ISettingCallback.h: parametri inutilizzati nei metodi default,
+# stessa eccezione mirata del gate host. Le altre warning restano errori.
+set_source_files_properties(source/main.cpp "${KODI_STAGE}/charset_static_original.cpp" PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
 target_include_directories(kodi-wiiu-charset-static-gate PRIVATE "${KODI_STAGE}" "${KODI_SOURCE}/xbmc")
 target_include_directories(kodi-wiiu-charset-static-gate SYSTEM PRIVATE "${ICONV_PREFIX}/include")
 target_link_libraries(kodi-wiiu-charset-static-gate PRIVATE spdlog::spdlog fmt::fmt "${ICONV_PREFIX}/lib/libiconv.a" wut)
