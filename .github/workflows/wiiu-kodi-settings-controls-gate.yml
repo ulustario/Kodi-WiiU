@@ -1,0 +1,112 @@
+name: Wii U Kodi original controls and XML serializer host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-settings-controls-gate/**'
+      - '.github/workflows/wiiu-kodi-settings-controls-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi generic settings and dependency pins
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-settings
+          sparse-checkout: |
+            xbmc/settings/SettingControl.cpp
+            xbmc/settings/SettingControl.h
+            xbmc/settings/SettingsValueXmlSerializer.cpp
+            xbmc/settings/SettingsValueXmlSerializer.h
+            xbmc/settings/SettingUtils.cpp
+            xbmc/settings/SettingUtils.h
+            xbmc/utils/XBMCTinyXML.cpp
+            xbmc/settings/lib/ISetting.cpp
+            xbmc/settings/lib/ISettingControl.cpp
+            xbmc/settings/lib/Setting.cpp
+            xbmc/settings/lib/SettingCategoryAccess.cpp
+            xbmc/settings/lib/SettingConditions.cpp
+            xbmc/settings/lib/SettingDependency.cpp
+            xbmc/settings/lib/SettingRequirement.cpp
+            xbmc/settings/lib/SettingSection.cpp
+            xbmc/settings/lib/SettingsManager.cpp
+            xbmc/settings/lib/SettingUpdate.cpp
+            xbmc/settings/lib/ISetting.h
+            xbmc/settings/lib/ISettingCallback.h
+            xbmc/settings/lib/ISettingControl.h
+            xbmc/settings/lib/ISettingControlCreator.h
+            xbmc/settings/lib/ISettingCreator.h
+            xbmc/settings/lib/ISettingsHandler.h
+            xbmc/settings/lib/ISettingsValueSerializer.h
+            xbmc/settings/lib/Setting.h
+            xbmc/settings/lib/SettingCategoryAccess.h
+            xbmc/settings/lib/SettingConditions.h
+            xbmc/settings/lib/SettingDefinitions.h
+            xbmc/settings/lib/SettingDependency.h
+            xbmc/settings/lib/SettingLevel.h
+            xbmc/settings/lib/SettingRequirement.h
+            xbmc/settings/lib/SettingSection.h
+            xbmc/settings/lib/SettingsManager.h
+            xbmc/settings/lib/SettingType.h
+            xbmc/settings/lib/SettingUpdate.h
+            xbmc/utils/BooleanLogic.h
+            xbmc/utils/BooleanLogic.cpp
+            xbmc/utils/IXmlDeserializable.h
+            xbmc/utils/XBMCTinyXML.h
+            xbmc/utils/XMLUtils.h
+            xbmc/utils/XMLUtils.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/URL.h
+            xbmc/URL.cpp
+            xbmc/utils/UrlOptions.h
+            xbmc/utils/Variant.h
+            xbmc/utils/Variant.cpp
+            xbmc/threads/SharedSection.h
+            xbmc/threads/Condition.h
+            xbmc/threads/CriticalSection.h
+            xbmc/threads/Lockables.h
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            tools/depends/target/tinyxml/Makefile
+            tools/depends/target/tinyxml2/TINYXML2-VERSION
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.h
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build and execute exact original settings and TinyXML on host
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/settings-controls-host
+          bash kodi-settings-controls-gate/build_host.sh sources/kodi-settings build/settings-controls-host-work artifacts/settings-controls-host 2>&1 | tee artifacts/settings-controls-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-settings-controls-host
+          path: artifacts/settings-controls-host/
+          if-no-files-found: warn
+          retention-days: 7
