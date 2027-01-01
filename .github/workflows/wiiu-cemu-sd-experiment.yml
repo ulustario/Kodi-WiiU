@@ -1,0 +1,337 @@
+name: Wii U Cemu trap, verified linear clear, and canonical SD unmount experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ci/cemu-sd-experiment/**'
+      - '.github/workflows/wiiu-cemu-sd-experiment.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      cache_hit: ${{ steps.cache.outputs.cache-hit }}
+      binary_sha: ${{ steps.package.outputs.binary_sha }}
+      manifest_sha: ${{ steps.package.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install system build dependencies from upstream CMake requirements
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Test exact patch functions and all TO masks
+        run: |
+          ulimit -c 0
+          python3 -B ci/cemu-patched/check_trap_logic.py
+          python3 -B ci/cemu-patched/test_probe.py
+          python3 -B ci/cemu-sd-experiment/remount_oracle.py
+      - name: Restore only a previously runtime-tested binary package
+        id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-sd
+          key: cemu-trap-clear-sd-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/**','ci/cemu-clear-experiment/**','ci/cemu-sd-experiment/**','ci/cemu-verified-runtime/launcher.py','ci/kodi-local-file-playback-patched/run.py','ci/gl-render-hidden-verified/gate.py','gate-gl/tests/gui_render*oracle.py','kodi-local-file-playback-gate/tests/oracle.py','cemu-sd-remount-gate/source/main.cpp') }}
+      - name: Build source-pinned diagnostic emulator if not cached
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/cemu-sd-build
+          bash ci/cemu-sd-experiment/build.sh "$RUNNER_TEMP/cemu-src" "$RUNNER_TEMP/cemu-sd" 2>&1 | tee artifacts/cemu-sd-build/build.log
+      - name: Verify experimental package including all exact patches
+        id: package
+        run: |
+          python3 -B ci/cemu-sd-experiment/verify_sd_package.py "$RUNNER_TEMP/cemu-sd"
+          ldd "$RUNNER_TEMP/cemu-sd/Cemu" | tee /tmp/cemu-sd-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-sd-ldd.txt
+          echo "binary_sha=$(sha256sum "$RUNNER_TEMP/cemu-sd/Cemu" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "manifest_sha=$(sha256sum "$RUNNER_TEMP/cemu-sd/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-sd-experiment-build-log
+          path: artifacts/cemu-sd-build/
+          if-no-files-found: ignore
+          retention-days: 7
+  emulator:
+    needs: build
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd
+      - name: Reuse the exact five PPC RPXs from stock run 52966219991
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-trap-build
+          path: ${{ runner.temp }}/trap-input
+          repository: ${{ github.repository }}
+          run-id: 52966219991
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify package and linked libraries
+        run: |
+          python3 -B ci/cemu-sd-experiment/verify_sd_package.py "$RUNNER_TEMP/cemu-sd"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-sd/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-sd/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-sd/Cemu"
+          ldd "$RUNNER_TEMP/cemu-sd/Cemu" | tee /tmp/cemu-sd-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-sd-ldd.txt
+      - name: Run immutable probes including taken negative controls
+        shell: bash
+        run: |
+          ulimit -c 0
+          mkdir -p artifacts/cemu-sd-guest
+          rc=0
+          for case in control tw twi tw_taken twi_taken; do
+            if ! xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-patched/run_probe.py --package "$RUNNER_TEMP/cemu-sd" \
+              --artifact "$RUNNER_TEMP/trap-input" --case "$case" --mode "${{ matrix.mode }}" \
+              --output "artifacts/cemu-sd-guest/$case"; then
+              rc=1
+            fi
+          done
+          exit "$rc"
+      - name: Preserve actual positive and negative diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-sd-experiment-${{ matrix.mode }}
+          path: artifacts/cemu-sd-guest/
+          if-no-files-found: warn
+          retention-days: 7
+  render:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd
+      - name: Reuse the exact unchanged hidden Render RPX from native run 52975114171
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-gl-gate
+          path: ${{ runner.temp }}/render-input
+          repository: ${{ github.repository }}
+          run-id: 52975114171
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify all patches, exact build output and historical oracle
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-sd-experiment/verify_sd_package.py "$RUNNER_TEMP/cemu-sd"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-sd/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-sd/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-sd/Cemu"
+          ldd "$RUNNER_TEMP/cemu-sd/Cemu" | tee /tmp/cemu-sd-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-sd-ldd.txt
+          python3 -B ci/gl-render-hidden-verified/gate.py --self-test
+      - name: Run real unchanged guest clear/no-draw, all previous graphics and exit
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          mkdir -p artifacts/cemu-sd-render
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-sd-experiment/run_render.py --package "$RUNNER_TEMP/cemu-sd" \
+              --artifact "$RUNNER_TEMP/render-input" --output artifacts/cemu-sd-render \
+              --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual guest diagnostics and screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-sd-experiment-render
+          path: artifacts/cemu-sd-render/
+          if-no-files-found: warn
+          retention-days: 7
+  sd-remount:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd
+      - name: Verify completed exact remount native run and artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53140764440" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["head_sha"]=="aa6acfaac3f484d3876fe995bb55a77c8d7c1dc5" and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18402640310" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53140764440 and j["digest"]=="sha256:8b3f8d97de8cba5ac59e739c1130d4f8e6c2e2e796193fb0d88f2a7c1e2b67e6" and not j["expired"]'
+      - name: Reuse immutable genuine native SD remount RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-cemu-sd-remount-gate
+          path: ${{ runner.temp }}/remount-native
+          repository: ${{ github.repository }}
+          run-id: 53140764440
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify provider and linked libraries
+        run: |
+          python3 -B ci/cemu-sd-experiment/verify_sd_package.py "$RUNNER_TEMP/cemu-sd"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-sd/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-sd/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-sd/Cemu"
+          ldd "$RUNNER_TEMP/cemu-sd/Cemu" | tee /tmp/cemu-sd-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-sd-ldd.txt
+          python3 -B ci/cemu-sd-experiment/remount_oracle.py
+      - name: Run actual high-level SD unmount and remount guest
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          mkdir -p artifacts/cemu-sd-remount
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-sd-experiment/run_sd.py --case remount --mode "${{ matrix.mode }}" \
+              --package "$RUNNER_TEMP/cemu-sd" --artifact "$RUNNER_TEMP/remount-native" \
+              --output artifacts/cemu-sd-remount --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual SD lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-sd-experiment-remount-${{ matrix.mode }}
+          path: artifacts/cemu-sd-remount/
+          if-no-files-found: warn
+          retention-days: 7
+  sd-playback:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd
+      - name: Verify exact original host/native playback run and artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53139589071" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["head_sha"]=="3d78e02c04bedbb95e2941c5999bdd2c57f52db5" and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18401527639" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53139589071 and j["digest"]=="sha256:d80082edd3760710c9154a2041ae7cf5ffc44206c48bd7c68e19fd745aab7198" and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18402131068" | python3 -c 'import json,sys;j=json.load(sys.stdin);assert j["workflow_run"]["id"]==53139589071 and j["digest"]=="sha256:7541f56bdc00fff9751124b1088687bdb3fddc348f874e0c41c99b25127387e8" and not j["expired"]'
+      - name: Reuse the exact original SD playback RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-local-file-playback-gate
+          path: ${{ runner.temp }}/sd-native
+          repository: ${{ github.repository }}
+          run-id: 53139589071
+          github-token: ${{ github.token }}
+      - name: Reuse original genuine host playback proof
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-local-file-playback-host
+          path: ${{ runner.temp }}/sd-host
+          repository: ${{ github.repository }}
+          run-id: 53139589071
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify candidate package
+        run: |
+          python3 -B ci/cemu-sd-experiment/verify_sd_package.py "$RUNNER_TEMP/cemu-sd"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-sd/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-sd/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-sd/Cemu"
+          ldd "$RUNNER_TEMP/cemu-sd/Cemu" | tee /tmp/cemu-sd-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-sd-ldd.txt
+      - name: Replay original unchanged strict 17 markers on interpreter
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          mkdir -p artifacts/cemu-sd-playback
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-sd-experiment/run_sd.py --case playback --mode interp \
+              --package "$RUNNER_TEMP/cemu-sd" --artifact "$RUNNER_TEMP/sd-native" --host "$RUNNER_TEMP/sd-host" \
+              --output artifacts/cemu-sd-playback --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual SD playback regression
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-sd-experiment-playback-interp
+          path: artifacts/cemu-sd-playback/
+          if-no-files-found: warn
+          retention-days: 7
+  cache_verified:
+    needs: [build, emulator, render, sd-remount, sd-playback]
+    if: needs.build.outputs.cache_hit != 'true'
+    runs-on: ubuntu-24.04
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd
+      - name: Verify and save only successful patched package
+        run: |
+          python3 -B ci/cemu-sd-experiment/verify_sd_package.py "$RUNNER_TEMP/cemu-sd"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-sd/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-sd/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-sd/Cemu"
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-sd
+          key: cemu-trap-clear-sd-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/**','ci/cemu-clear-experiment/**','ci/cemu-sd-experiment/**','ci/cemu-verified-runtime/launcher.py','ci/kodi-local-file-playback-patched/run.py','ci/gl-render-hidden-verified/gate.py','gate-gl/tests/gui_render*oracle.py','kodi-local-file-playback-gate/tests/oracle.py','cemu-sd-remount-gate/source/main.cpp') }}

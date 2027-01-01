@@ -1,0 +1,92 @@
+--- a/src/Cafe/OS/libs/coreinit/coreinit_FS.cpp
++++ b/src/Cafe/OS/libs/coreinit/coreinit_FS.cpp
+@@ -118,18 +118,25 @@
+ 
+ 	bool _sdCard01Mounted = false;
+ 	bool _mlc01Mounted = false;
++	// Track the actual canonical SD mount, distinct from arbitrary bind targets.
++	bool _sdCard01MountedAtExternal01 = false;
++	std::mutex s_sdMountMutex;
+ 
+-	void mountSDCard()
++	bool mountSDCard()
+ 	{
++		std::lock_guard lock(s_sdMountMutex);
+ 		if (_sdCard01Mounted)
+-			return;
++			return _sdCard01MountedAtExternal01;
+ 
+ 		std::error_code ec;
+ 		const auto path = ActiveSettings::GetUserDataPath("sdcard/");
+ 		fs::create_directories(path, ec);
+-		FSCDeviceHostFS_Mount("/vol/external01", _pathToUtf8(path), FSC_PRIORITY_BASE);
++		if (ec || !FSCDeviceHostFS_Mount("/vol/external01", _pathToUtf8(path), FSC_PRIORITY_BASE))
++			return false;
+ 
+ 		_sdCard01Mounted = true;
++		_sdCard01MountedAtExternal01 = true;
++		return true;
+ 	}
+ 
+ 	FS_RESULT FSMount(FSClient_t* fsClient, FSCmdBlock_t* fsCmdBlock, FS_MOUNT_SOURCE* mountSourceInfo, char* mountPathOut, sint32 mountPathMaxLength, FS_ERROR_MASK errMask)
+@@ -145,9 +152,25 @@
+ 			// note: mount path should not end with a slash
+ 			if (!strcpy_whole(mountPathOut, mountPathMaxLength, sdMountPath))
+ 				return FS_RESULT::ERR_PLACEHOLDER; // string does not fit
+-			mountSDCard();
++			if (!mountSDCard())
++				return FS_RESULT::ERR_PLACEHOLDER;
+ 		}
+ 
++		return FS_RESULT::SUCCESS;
++	}
++
++	FS_RESULT FSUnmount(FSClient_t* fsClient, FSCmdBlock_t* fsCmdBlock, const char* target, FS_ERROR_MASK errMask)
++	{
++		// This diagnostic implementation covers only the canonical SD mount.
++		if (!fsClient || !fsCmdBlock || !target || strcmp(target, "/vol/external01") != 0)
++			return FS_RESULT::ERR_PLACEHOLDER;
++		std::lock_guard lock(s_sdMountMutex);
++		if (!_sdCard01Mounted || !_sdCard01MountedAtExternal01)
++			return FS_RESULT::NOT_FOUND;
++		if (!fsc_unmount("/vol/external01", FSC_PRIORITY_BASE))
++			return FS_RESULT::ERR_PLACEHOLDER;
++		_sdCard01Mounted = false;
++		_sdCard01MountedAtExternal01 = false;
+ 		return FS_RESULT::SUCCESS;
+ 	}
+ 
+@@ -155,6 +178,7 @@
+ 	{
+ 		if (strcmp(mountPathSrc, "/dev/sdcard01") == 0)
+ 		{
++			std::lock_guard lock(s_sdMountMutex);
+ 			if (_sdCard01Mounted)
+ 				return FS_RESULT::ERR_PLACEHOLDER;
+ 
+@@ -164,6 +188,7 @@
+ 			if (!FSCDeviceHostFS_Mount(mountPathOut, _pathToUtf8(path), FSC_PRIORITY_BASE))
+ 				return FS_RESULT::ERR_PLACEHOLDER;
+ 			_sdCard01Mounted = true;
++			_sdCard01MountedAtExternal01 = strcmp(mountPathOut, "/vol/external01") == 0;
+ 		}
+ 		else if (strcmp(mountPathSrc, "/dev/mlc01") == 0)
+ 		{
+@@ -2626,8 +2651,7 @@
+ 	{
+ 		if ("/dev/sdcard01" == std::string_view(source) && "/vol/external01" == std::string_view(target) && flags == 0 && arg_buf == nullptr && arg_len == 0)
+ 		{
+-			mountSDCard();
+-			return FSA_RESULT::OK;
++			return mountSDCard() ? FSA_RESULT::OK : FSA_RESULT::FATAL_ERROR;
+ 		}
+ 		else
+ 		{
+@@ -2655,6 +2679,7 @@
+ 		cafeExportRegister("coreinit", FSGetMountSourceNext, LogType::CoreinitFile);
+ 
+ 		cafeExportRegister("coreinit", FSMount, LogType::CoreinitFile);
++		cafeExportRegister("coreinit", FSUnmount, LogType::CoreinitFile);
+ 		cafeExportRegister("coreinit", FSBindMount, LogType::CoreinitFile);
+ 
+ 		// client management
