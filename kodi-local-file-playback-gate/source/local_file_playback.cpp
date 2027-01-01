@@ -2,6 +2,9 @@
 #include "local_file_playback.h"
 #if defined(__WIIU__)
 #include <whb/sdcard.h>
+#if defined(KODI_LOCAL_FILE_FAILURE_DIAG)
+#include <coreinit/debug.h>
+#endif
 #endif
 #include <sys/stat.h>
 #include <unistd.h>
@@ -24,6 +27,16 @@ extern "C" {
 #include "ConversionMatrix.h"
 namespace kodi_local_file_playback {
 namespace {
+// Solo il gate nativo abilita questi messaggi su errori dopo un frame valido.
+// Il decoder di applicazione e il percorso host restano invariati.
+#if defined(__WIIU__) && defined(KODI_LOCAL_FILE_FAILURE_DIAG)
+#define SD_DIAG(s,...) do { if ((s).result.decoded>0) OSReport(__VA_ARGS__); } while(false)
+unsigned hi64(uint64_t x){return static_cast<unsigned>(x>>32);}
+unsigned lo64(uint64_t x){return static_cast<unsigned>(x);}
+uint64_t double_bits(double x){uint64_t v=0;std::memcpy(&v,&x,sizeof(v));return v;}
+#else
+#define SD_DIAG(s,...) do {} while(false)
+#endif
 constexpr int64_t MAX_BYTES=16*1024*1024,MAX_US=10000000;
 constexpr int MAX_W=1280,MAX_H=720,MAX_FRAMES=300,MAX_PACKET=1024*1024,IO_BUFFER=4096;
 constexpr AVRational MICRO={1,AV_TIME_BASE};
@@ -121,19 +134,27 @@ struct State {
  State(Presenter cb,void* c):callback(cb),context(c),process(&cache),common(process){init(held);process.SetVideoDAR(0);}
 };
 int accept_frame(State& s,AVCodecContext* ctx,const AVCodecParameters* par,AVFrame* frame,int64_t pending_dts){
- if(!frame||!frame->buf[0]||frame->format!=AV_PIX_FMT_YUV420P||frame->width!=par->width||frame->height!=par->height||frame->interlaced_frame||!sdr(frame->color_trc)||s.result.decoded>=MAX_FRAMES||frame->duration<=0||frame->duration>MAX_US)return AVERROR_INVALIDDATA;
+ if(!frame||!frame->buf[0]||frame->format!=AV_PIX_FMT_YUV420P||frame->width!=par->width||frame->height!=par->height||frame->interlaced_frame||!sdr(frame->color_trc)||s.result.decoded>=MAX_FRAMES||frame->duration<=0||frame->duration>MAX_US){
+  SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=accept_frame decoded=%u frame=%u buf=%u fmt=%d width=%d height=%d expected=%dx%d interlaced=%d trc=%d\n",s.result.decoded,static_cast<unsigned>(frame!=nullptr),static_cast<unsigned>(frame&&frame->buf[0]),frame?frame->format:-1,frame?frame->width:-1,frame?frame->height:-1,par->width,par->height,frame?frame->interlaced_frame:-1,frame?static_cast<int>(frame->color_trc):-1);
+  SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=accept_frame_duration bits=%08x:%08x\n",hi64(frame?static_cast<uint64_t>(frame->duration):0),lo64(frame?static_cast<uint64_t>(frame->duration):0));
+  return AVERROR_INVALIDDATA;
+ }
  const int64_t duration=frame->duration;VideoPicture p,ref;init(p);init(ref);
  s.common.m_pFrame=frame;s.common.m_pCodecContext=ctx;
  auto& h=s.common.m_hints;h.colorPrimaries=par->color_primaries;h.colorTransferCharacteristic=par->color_trc;h.colorSpace=par->color_space;h.colorRange=par->color_range;h.hdrType=StreamHdrType::HDR_TYPE_NONE;
  s.common.m_dts=pending_dts==AV_NOPTS_VALUE?static_cast<double>(DVD_NOPTS_VALUE):static_cast<double>(pending_dts);
- if(!s.common.GetPictureCommon(&p)||p.iWidth!=static_cast<unsigned>(par->width)||p.iHeight!=static_cast<unsigned>(par->height)||p.iDisplayWidth!=static_cast<unsigned>(par->width)||p.iDisplayHeight!=static_cast<unsigned>(par->height)||p.colorBits!=8||p.hdrType!=StreamHdrType::HDR_TYPE_NONE||p.hasDisplayMetadata||p.hasLightMetadata||p.qp_table||p.pts<=s.last_pts||p.pts<0||p.pts>MAX_US-duration){av_freep(&p.qp_table);return AVERROR_INVALIDDATA;}
+ if(!s.common.GetPictureCommon(&p)||p.iWidth!=static_cast<unsigned>(par->width)||p.iHeight!=static_cast<unsigned>(par->height)||p.iDisplayWidth!=static_cast<unsigned>(par->width)||p.iDisplayHeight!=static_cast<unsigned>(par->height)||p.colorBits!=8||p.hdrType!=StreamHdrType::HDR_TYPE_NONE||p.hasDisplayMetadata||p.hasLightMetadata||p.qp_table||p.pts<=s.last_pts||p.pts<0||p.pts>MAX_US-duration){
+  SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=picture size=%ux%u display=%ux%u bits=%u hdr=%d metadata=%u/%u qp=%u\n",p.iWidth,p.iHeight,p.iDisplayWidth,p.iDisplayHeight,static_cast<unsigned>(p.colorBits),static_cast<int>(p.hdrType),static_cast<unsigned>(p.hasDisplayMetadata),static_cast<unsigned>(p.hasLightMetadata),static_cast<unsigned>(p.qp_table!=nullptr));
+  SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=picture_pts bits=%08x:%08x last=%08x:%08x duration=%08x:%08x\n",hi64(double_bits(p.pts)),lo64(double_bits(p.pts)),hi64(static_cast<uint64_t>(s.last_pts)),lo64(static_cast<uint64_t>(s.last_pts)),hi64(static_cast<uint64_t>(duration)),lo64(static_cast<uint64_t>(duration)));
+  av_freep(&p.qp_table);return AVERROR_INVALIDDATA;
+ }
  auto* b=static_cast<CVideoBufferFFmpeg*>(s.pool->Get());if(!b)return AVERROR(ENOMEM);const int id=b->GetId();p.videoBuffer=b;b->SetRef(frame);
- if(frame->buf[0]||frame->data[0]||frame->opaque_ref)return AVERROR_INVALIDDATA;
- ref.CopyRef(p);p.Reset();if(p.videoBuffer||ref.videoBuffer!=b)return AVERROR_INVALIDDATA;
+ if(frame->buf[0]||frame->data[0]||frame->opaque_ref){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=avframe_move\n");return AVERROR_INVALIDDATA;}
+ ref.CopyRef(p);p.Reset();if(p.videoBuffer||ref.videoBuffer!=b){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=picture_copy\n");return AVERROR_INVALIDDATA;}
  DecodedFrameView v{};v.index=s.result.decoded;v.width=par->width;v.height=par->height;v.format=kodi_local_playback::PixelFormat::YUV420P;v.pts_us=static_cast<int64_t>(ref.pts);v.duration_us=duration;
- if(!view_buffer(ref.videoBuffer,v)||!matrix(ref,v))return AVERROR_INVALIDDATA;
+ if(!view_buffer(ref.videoBuffer,v)||!matrix(ref,v)){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=buffer_or_matrix\n");return AVERROR_INVALIDDATA;}
  if(!v.index){s.first_id=id;s.held.CopyRef(ref);s.first_w=v.width;s.first_h=v.height;std::memcpy(s.first_crc,v.crc,sizeof(s.first_crc));}
- else{if(id==s.first_id)return AVERROR_INVALIDDATA;if(id==s.other_id)++s.result.reused;s.other_id=id;}
+ else{if(id==s.first_id){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=pool_id id=%d\n",id);return AVERROR_INVALIDDATA;}if(id==s.other_id)++s.result.reused;s.other_id=id;}
  s.last_pts=v.pts_us;++s.result.decoded;
  PresentDecision choice;
  try{choice=s.callback(s.context,v);}catch(...){s.presenter_failed=true;return AVERROR_EXTERNAL;}
@@ -143,7 +164,7 @@ int accept_frame(State& s,AVCodecContext* ctx,const AVCodecParameters* par,AVFra
 }
 int drain(State& s,Decoder& d,const AVCodecParameters* p,int64_t pending){
  for(unsigned n=0;n<=MAX_FRAMES;++n){
-  const int rc=avcodec_receive_frame(d.codec,d.frame);if(rc<0)return rc;
+  const int rc=avcodec_receive_frame(d.codec,d.frame);if(rc<0){if(rc!=AVERROR(EAGAIN)&&rc!=AVERROR_EOF)SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=receive_frame rc=%d\n",rc);return rc;}
   int r;try{r=accept_frame(s,d.codec,p,d.frame,pending);}catch(const std::bad_alloc&){r=AVERROR(ENOMEM);}catch(...){r=AVERROR_EXTERNAL;}
   if(r<0)return r;
   pending=AV_NOPTS_VALUE;
@@ -154,8 +175,8 @@ int send(State& s,Decoder& d,const AVCodecParameters* p,AVPacket* packet){
  const int64_t pts=packet?packet->dts:AV_NOPTS_VALUE;
  for(unsigned trial=0;trial<32;++trial){
   int rc=avcodec_send_packet(d.codec,packet);
-  if(rc==AVERROR(EAGAIN)){const unsigned count=s.result.decoded;rc=drain(s,d,p,pts);if(rc!=AVERROR(EAGAIN))return rc;if(s.result.decoded==count)return AVERROR_INVALIDDATA;continue;}
-  if(rc<0)return rc;
+  if(rc==AVERROR(EAGAIN)){const unsigned count=s.result.decoded;rc=drain(s,d,p,pts);if(rc!=AVERROR(EAGAIN))return rc;if(s.result.decoded==count){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=send_eagain_no_progress count=%u\n",count);return AVERROR_INVALIDDATA;}continue;}
+  if(rc<0){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=send_packet rc=%d flush=%u\n",rc,static_cast<unsigned>(packet==nullptr));return rc;}
   return drain(s,d,p,pts);
  }
  return AVERROR_INVALIDDATA;
@@ -177,14 +198,24 @@ int decode(State& s,FileIo& io,Decoder& d,bool& unsupported){
  rc=avcodec_open2(d.codec,codec,nullptr);if(rc<0)return rc;
  unsigned packets=0;
  while((rc=av_read_frame(d.format,d.packet))>=0){
-  if(++packets>MAX_FRAMES*2||d.packet->stream_index!=0||d.packet->size<=0||d.packet->size>MAX_PACKET||!d.packet->data||d.packet->pts==AV_NOPTS_VALUE||d.packet->dts==AV_NOPTS_VALUE||d.packet->duration<=0)return AVERROR_INVALIDDATA;
+  if(++packets>MAX_FRAMES*2||d.packet->stream_index!=0||d.packet->size<=0||d.packet->size>MAX_PACKET||!d.packet->data||d.packet->pts==AV_NOPTS_VALUE||d.packet->dts==AV_NOPTS_VALUE||d.packet->duration<=0){
+   SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_input packets=%u stream=%d size=%d data=%u\n",packets,d.packet->stream_index,d.packet->size,static_cast<unsigned>(d.packet->data!=nullptr));
+   SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_input_ts pts=%08x:%08x dts=%08x:%08x duration=%08x:%08x\n",hi64(static_cast<uint64_t>(d.packet->pts)),lo64(static_cast<uint64_t>(d.packet->pts)),hi64(static_cast<uint64_t>(d.packet->dts)),lo64(static_cast<uint64_t>(d.packet->dts)),hi64(static_cast<uint64_t>(d.packet->duration)),lo64(static_cast<uint64_t>(d.packet->duration)));
+   return AVERROR_INVALIDDATA;
+  }
   av_packet_rescale_ts(d.packet,stream->time_base,MICRO);
-  if(d.packet->pts<0||d.packet->pts>MAX_US||d.packet->dts< -MAX_US||d.packet->dts>MAX_US||d.packet->duration<=0||d.packet->duration>MAX_US)return AVERROR_INVALIDDATA;
-  rc=send(s,d,p,d.packet);av_packet_unref(d.packet);if(rc!=AVERROR(EAGAIN))return rc;
+  if(d.packet->pts<0||d.packet->pts>MAX_US||d.packet->dts< -MAX_US||d.packet->dts>MAX_US||d.packet->duration<=0||d.packet->duration>MAX_US){
+   SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_rescale packets=%u pts=%08x:%08x dts=%08x:%08x duration=%08x:%08x\n",packets,hi64(static_cast<uint64_t>(d.packet->pts)),lo64(static_cast<uint64_t>(d.packet->pts)),hi64(static_cast<uint64_t>(d.packet->dts)),lo64(static_cast<uint64_t>(d.packet->dts)),hi64(static_cast<uint64_t>(d.packet->duration)),lo64(static_cast<uint64_t>(d.packet->duration)));
+   return AVERROR_INVALIDDATA;
+  }
+  rc=send(s,d,p,d.packet);av_packet_unref(d.packet);if(rc!=AVERROR(EAGAIN)){if(rc==AVERROR_INVALIDDATA)SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_send_invalid packets=%u decoded=%u rc=%d\n",packets,s.result.decoded,rc);return rc;}
  }
- if(rc!=AVERROR_EOF)return rc;
+ if(rc!=AVERROR_EOF){SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=demux_read rc=%d packets=%u decoded=%u read=%u seek=%u size=%u\n",rc,packets,s.result.decoded,io.reads,io.seeks,io.sizes);return rc;}
  rc=send(s,d,p,nullptr);
- if(rc!=AVERROR_EOF||s.result.decoded!=static_cast<unsigned>(stream->nb_frames))return rc<0&&rc!=AVERROR_EOF?rc:AVERROR_INVALIDDATA;
+ if(rc!=AVERROR_EOF||s.result.decoded!=static_cast<unsigned>(stream->nb_frames)){
+  SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=flush rc=%d packets=%u decoded=%u nb_frames=%08x:%08x\n",rc,packets,s.result.decoded,hi64(static_cast<uint64_t>(stream->nb_frames)),lo64(static_cast<uint64_t>(stream->nb_frames)));
+  return rc<0&&rc!=AVERROR_EOF?rc:AVERROR_INVALIDDATA;
+ }
  return 0;
 }
 

@@ -69,7 +69,7 @@ bool gate(const char* root){
  Control c;c.verbose=true;auto r=play(root,"sample.mp4",present,&c);
  if(!c.ok||c.callbacks!=8||r.status!=FileStatus::Complete||r.decoded!=8||r.presented!=8||r.reused!=6||r.ffmpeg_rc!=0||!ownership(r)){
   OUT("KODI_WIIU_LOCAL_FILE_DIAG result cb_ok=%u callbacks=%u status=%d decoded=%u presented=%u reused=%u rc=%d\n",static_cast<unsigned>(c.ok),c.callbacks,static_cast<int>(r.status),r.decoded,r.presented,r.reused,r.ffmpeg_rc);
-  OUT("KODI_WIIU_LOCAL_FILE_DIAG ownership opened=%u closed=%u held=%u released=%u bytes=%llu read=%u seek=%u size=%u\n",static_cast<unsigned>(r.file_opened),static_cast<unsigned>(r.file_closed),static_cast<unsigned>(r.held_after_decoder_close),static_cast<unsigned>(r.pool_released),(unsigned long long)r.file_bytes,r.read_calls,r.seek_calls,r.size_queries);
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG ownership opened=%u closed=%u held=%u released=%u bytes=%08x:%08x read=%u seek=%u size=%u\n",static_cast<unsigned>(r.file_opened),static_cast<unsigned>(r.file_closed),static_cast<unsigned>(r.held_after_decoder_close),static_cast<unsigned>(r.pool_released),static_cast<unsigned>(r.file_bytes>>32),static_cast<unsigned>(r.file_bytes),r.read_calls,r.seek_calls,r.size_queries);
   return false;
  }
  SAY("KODI_WIIU_LOCAL_FILE_COMPLETE bytes=10061 decoded=8 callback_presented=8 actual_read_seek_size=1 file_closed=1 held_released=1 reuse=6");

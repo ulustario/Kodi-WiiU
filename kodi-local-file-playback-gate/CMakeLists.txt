@@ -20,7 +20,7 @@ add_executable(kodi-wiiu-local-file-playback-gate source/main.cpp source/local_f
     "${KODI_STAGE}/ConversionMatrix.cpp")
 target_compile_features(kodi-wiiu-local-file-playback-gate PRIVATE c_std_11 cxx_std_17)
 set_target_properties(kodi-wiiu-local-file-playback-gate PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
-target_compile_definitions(kodi-wiiu-local-file-playback-gate PRIVATE TARGET_POSIX)
+target_compile_definitions(kodi-wiiu-local-file-playback-gate PRIVATE TARGET_POSIX KODI_LOCAL_FILE_FAILURE_DIAG)
 target_compile_options(kodi-wiiu-local-file-playback-gate PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections)
 target_include_directories(kodi-wiiu-local-file-playback-gate SYSTEM PRIVATE "${FFMPEG_PREFIX}/include")
 target_include_directories(kodi-wiiu-local-file-playback-gate PRIVATE
