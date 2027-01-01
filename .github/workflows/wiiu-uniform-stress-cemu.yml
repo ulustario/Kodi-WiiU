@@ -1,0 +1,82 @@
+name: Wii U isolated uniform shadow stress on qualified combined Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-uniform-stress-cemu.yml'
+      - 'ci/uniform-stress-cemu/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  uniform-stress:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      NATIVE_RUN: '53147943144'
+      NATIVE_SHA: '8d96230e26e1bbf5211eed6d10972e29a47d2c21'
+      NATIVE_ARTIFACT: '18404463088'
+      NATIVE_DIGEST: 'sha256:22873f0f4b0c6ada76935b93dc01e45a69670bd598709109a3175c139818e0d0'
+      PROVIDER_RUN: '53145239211'
+      PROVIDER_SHA: '4b0d5e654e4df61d910b9ce8c0228d6041a76624'
+      PROVIDER_ARTIFACT: '18404591345'
+      PROVIDER_DIGEST: 'sha256:f47b45a4bb2cb4c5892521ebf63703eb9d3c8bde9e77f5192e4604fe7018e76a'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed exact native and qualified combined graphics+SD provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["PROVIDER_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN/jobs" | python3 -c 'import json,sys;j=json.load(sys.stdin);a={x["name"]:x["conclusion"] for x in j["jobs"]};assert all(a.get(k)=="success" for k in ("build","emulator (jit)","emulator (interp)","screen","app (jit)","app (interp)","sd-remount (jit)","sd-remount (interp)","sd-playback (jit)","sd-playback (interp)","cache_verified"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PROVIDER_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["PROVIDER_RUN"] and j["digest"]==os.environ["PROVIDER_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+      - name: Reuse exact qualified combined provider package, no build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-sd-views-package
+          path: ${{ runner.temp }}/cemu-combined-sd-views
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact isolated stress RPX, no media or SD fixture
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-uniform-stress
+          path: ${{ runner.temp }}/uniform-stress-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify exact provider and install only actual runtime SONAMEs
+        run: |
+          set -euo pipefail
+          chmod 755 "$RUNNER_TEMP/cemu-combined-sd-views/Cemu"
+          python3 -B ci/uniform-stress-cemu/run.py --install-only \
+              --package "$RUNNER_TEMP/cemu-combined-sd-views" --output artifacts/uniform-stress-cemu
+      - name: Observe actual isolated uniform writes, heap churn and padded readback
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/uniform-stress-cemu/run.py --package "$RUNNER_TEMP/cemu-combined-sd-views" \
+              --artifact "$RUNNER_TEMP/uniform-stress-native" --output artifacts/uniform-stress-cemu \
+              --pin ci/uniform-stress-cemu/pin.json --mode "${{ matrix.mode }}" \
+              --deps-proof artifacts/uniform-stress-cemu/runtime-deps-proof.json
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: uniform-stress-cemu-${{ matrix.mode }}
+          path: artifacts/uniform-stress-cemu/
+          if-no-files-found: warn
+          retention-days: 7

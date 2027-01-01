@@ -1,0 +1,19 @@
+{
+  "source": "8d96230e26e1bbf5211eed6d10972e29a47d2c21",
+  "hashes": {
+    "SHA256SUMS": "3a6eccb955a2df857bf02095296c05d1b1e71b04661ae20673fd085f42fc16f8",
+    "elf-format.txt": "11b603c668f7b585ac3ea46bd9cdb974fcf52fe4851abf934d026ef946b1e96a",
+    "elf-symbols.txt": "53fba25111bc9645e15306ada4939df416e5050c6594e8955edc9ad8359a3f93",
+    "gate-source-proof.txt": "3075863e75935e732c94cf88e93f92f241cead72586667a85cb816b83069119f",
+    "kodi-uniform-stress.rpx": "bf5b208761a228679fdf5131047ff9db1f12fae776b5c10a892fbc8de70c6e2f",
+    "kodi-uniform-stress.map": "b2cc44a8a696a9e6328e43e07674d019a41a37929972096973af8e9bd5397868",
+    "oracle-selftest.log": "d598271fb9456316ea45bd867567f68099ce90c2e53202e40ffcc80dfa56723b",
+    "provider-trace.json": "c881ffd329fe87fa55a6bf8368b6bc3b64cdb51b8333ef9e7f1ec78fe6190ba5",
+    "source-commit.txt": "685c5fb3da2354009d155da80a861df7f71cd47536a2a45eeaaac78392320455",
+    "source-pins.txt": "37354b7a59b67ac1ea36e7f939603c731a73492c378f69f1e5f8647a59d9c1bd",
+    "toolchain-inventory.txt": "9d1840689fadb2d814778e1fcc85d051bf960b3d1ad169fbecf85d28c07f371a",
+    "video-source-proof.txt": "109f4d82474181bbfc8d4f4afc11cd8b65629c904f26b8445d8cae7c7a409591"
+  },
+  "rpx_size": 3294899,
+  "title": "ffffffffeb430bb1"
+}
