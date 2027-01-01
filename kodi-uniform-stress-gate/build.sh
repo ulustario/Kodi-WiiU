@@ -20,7 +20,7 @@ python3 -B "$repo/gate-gl/provider_trace.py" "$cafe" "$gx" "$work/provider-trace
 bash "$repo/gate-gl/build_cafeglsl.sh" "$cafe" "$work" "$repo/gate-gl"
 cmake -S "$root" -B "$work" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
  -DCMAKE_BUILD_TYPE=Release -DKODI_ROOT="$kodi" -DGX2GL_ROOT="$gx" -DGX2GL_CAFEGLSL_ROOT="$cafe"
-cmake --build "$work" --target kodi-uniform-stress_rpx
+cmake --build "$work" --target kodi-uniform-stress.rpx
 mapfile -t files < "$work/uniform-stress-files.txt"
 [[ "${#files[@]}" == 2 && -f "${files[0]}" && -f "${files[1]}" ]]
 cp "${files[1]}" "$out/kodi-uniform-stress.rpx"

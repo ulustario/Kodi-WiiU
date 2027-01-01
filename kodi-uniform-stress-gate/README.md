@@ -26,7 +26,7 @@ include("${REPO}/kodi-uniform-stress-gate/native_gate.cmake")
 kodi_add_uniform_stress_gate("${REPO}/kodi-uniform-stress-gate" "${CMAKE_BINARY_DIR}/video-generated")
 ```
 
-Compilare il target `kodi-uniform-stress_rpx` e usare
+Compilare il target `kodi-uniform-stress.rpx` e usare
 `uniform-stress-files.txt` per l'ELF/RPX. Eseguire prima su interpreter, poi
 JIT con lo stesso RPX immutato e provider fissato. I risultati attuali sono
 solo verifica sintattica con header reali; nessun esito Wii U/Cemu ancora.
