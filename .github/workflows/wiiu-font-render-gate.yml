@@ -1,0 +1,214 @@
+name: Wii U original Kodi font cache and real glyph atlas native RPX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-font-render-gate/**'
+      - '.github/workflows/wiiu-font-render-gate.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      FONT_QUALIFIED_RUN: '53154822950'
+      FONT_QUALIFIED_SHA: '979c115278300905c65da7e233c7b5e12c35b88b'
+      FONT_NATIVE_RUN: '53153002510'
+      FONT_NATIVE_SHA: 'b841e7beb2c809ef5c90d5f062e015b5ec3dd281'
+      FONT_NATIVE_ARTIFACT: '18407630531'
+      FONT_NATIVE_DIGEST: 'sha256:c767f677f6c5514bee991c0c1e7cf47b6550f58556c53b78e571be1623bfb1f7'
+      FONT_HOST_RUN: '53152318497'
+      FONT_HOST_SHA: '1eb4084a5db01b9b4c3f491cb8f3cdf1e5157f1e'
+      FONT_HOST_ARTIFACT: '18406208557'
+      FONT_HOST_DIGEST: 'sha256:54bc8674033c79006bf6bb7e93979cd2e66ba11d471a7acfe0d7d6f6d4b23f25'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require actual both-mode qualification and exact native/host artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FONT_QUALIFIED_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["FONT_QUALIFIED_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FONT_QUALIFIED_RUN/jobs" | python3 -c 'import json,sys;a={j["name"]:j["conclusion"] for j in json.load(sys.stdin)["jobs"]};assert all(a.get(k)=="success" for k in ("font-shape (jit)","font-shape (interp)","cache_verified"))'
+          for x in NATIVE HOST;do
+           run="FONT_${x}_RUN";src="FONT_${x}_SHA";artifact="FONT_${x}_ARTIFACT";digest="FONT_${x}_DIGEST"
+           gh api "repos/$GITHUB_REPOSITORY/actions/runs/${!run}" | env EXPECTED_SHA="${!src}" python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["EXPECTED_SHA"] and j["conclusion"]=="success"'
+           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${!artifact}" | env EXPECTED_RUN="${!run}" EXPECTED_DIGEST="${!digest}" python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert not j["expired"] and str(j["workflow_run"]["id"])==os.environ["EXPECTED_RUN"] and j["digest"]==os.environ["EXPECTED_DIGEST"]'
+          done
+      - name: Restore qualified prefix in the same host context that saved it
+        id: font_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/font-static-prefix
+          key: wiiu-font-ft2132-hb830-ppc-f97cca81c09c-6993ced79aefdee986d3c23a504235649a86ca6e8c0c4107cf399675144d6550-3d3ce80b53d92cc72935c79c7987442fbcc15d1611f87dda0c912b4408de7451
+      - name: Require actual cache hit and verify all installed prefix bytes
+        run: |
+          set -euo pipefail
+          [[ "${{ steps.font_cache.outputs.cache-hit }}" == true ]] || { echo "Qualified static prefix cache not restored; no dependency rebuild"; exit 1; }
+          python3 -B ci/font-shape-cemu/verify_prefix.py --directory "$RUNNER_TEMP/font-static-prefix"
+      - name: Transfer only verified installed prefix to native job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: font-render-verified-prefix
+          path: ${{ runner.temp }}/font-static-prefix/
+          if-no-files-found: error
+          retention-days: 1
+  build:
+    needs: provenance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      GL_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Exact Kodi font and existing GL provider source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: |
+            LICENSE.md
+            LICENSES/GPL-2.0-or-later
+            system/shaders/GL/1.5
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            xbmc/ServiceBroker.cpp
+            xbmc/ServiceBroker.h
+            xbmc/commons/ilog.h
+            xbmc/guilib/GUIFont.h
+            xbmc/guilib/GUIFontTTF.cpp
+            xbmc/guilib/GUIFontTTF.h
+            xbmc/guilib/GUIFontTTFGL.cpp
+            xbmc/guilib/GUIFontTTFGL.h
+            xbmc/guilib/GUIFontCache.cpp
+            xbmc/guilib/GUIFontCache.h
+            xbmc/guilib/GUITextureGL.cpp
+            xbmc/guilib/Shader.cpp
+            xbmc/guilib/Shader.h
+            xbmc/guilib/Texture.cpp
+            xbmc/guilib/Texture.h
+            xbmc/guilib/TextureFormats.h
+            xbmc/guilib/TextureGL.cpp
+            xbmc/guilib/TextureGL.h
+            xbmc/platform/linux/MemUtils.cpp
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/rendering/MatrixGL.cpp
+            xbmc/rendering/MatrixGL.h
+            xbmc/rendering/RenderSystem.h
+            xbmc/rendering/RenderSystemTypes.h
+            xbmc/rendering/gl/GLShader.cpp
+            xbmc/rendering/gl/GLShader.h
+            xbmc/system_gl.h
+            xbmc/threads/CriticalSection.h
+            xbmc/threads/Lockables.h
+            xbmc/utils/ColorUtils.h
+            xbmc/utils/GLUtils.cpp
+            xbmc/utils/GLUtils.h
+            xbmc/utils/Geometry.h
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/Map.h
+            xbmc/utils/MathUtils.h
+            xbmc/utils/MemUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/TransformMatrix.h
+            xbmc/utils/log.cpp
+            xbmc/utils/log.h
+            xbmc/utils/logtypes.h
+            xbmc/utils/params_check_macros.h
+            xbmc/windowing/GraphicContext.cpp
+            xbmc/windowing/GraphicContext.h
+            xbmc/windowing/Resolution.cpp
+            xbmc/windowing/Resolution.h
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: vbarros22/gx2gl
+          ref: 25fb14263e510e44e42ee523c5619dbfd0cd866e
+          path: sources/gx2gl
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: vbarros22/CafeGLSL
+          ref: fc444366ecf038914385e88dc2cc7903ef058a67
+          path: sources/cafeglsl
+          persist-credentials: false
+      - name: Receive only the same-workflow verified static prefix
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: font-render-verified-prefix
+          path: ${{ runner.temp }}/font-static-prefix
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-font-shape-host
+          path: ${{ runner.temp }}/font-host
+          repository: ${{ github.repository }}
+          run-id: '53152318497'
+          github-token: ${{ github.token }}
+      - name: Reverify every transferred installed prefix byte in native container
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B ci/font-shape-cemu/verify_prefix.py --directory "$RUNNER_TEMP/font-static-prefix"
+          python3 -B kodi-font-render-gate/oracle.py --self-test
+      - name: Compiler dependencies, without replacing WUT or devkitPPC
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f /etc/apt/sources.list.d/devkitpro.list
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git make pkg-config ninja-build cmake g++ python3-venv \
+            python3-pip python3-setuptools python3-mako python3-yaml python3-packaging bison flex
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/cafe-meson"
+          "$RUNNER_TEMP/cafe-meson/bin/python" -m pip install --no-cache-dir 'meson==1.7.2'
+          echo "$RUNNER_TEMP/cafe-meson/bin" >> "$GITHUB_PATH"
+          for path in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/sources/"{kodi,gx2gl,cafeglsl};do git config --global --add safe.directory "$(realpath "$path")";done
+      - name: Compute exact minimal CafeGLSL key
+        id: cafe_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gate-gl/cafeglsl_cache.py self-test
+          proof="$RUNNER_TEMP/cafe-static-key.json"
+          key="$(python3 gate-gl/cafeglsl_cache.py key sources/cafeglsl gate-gl "$proof")"
+          [[ "$key" =~ ^cafe-wiiu-static-v1-[0-9a-f]{64}$ ]]
+          printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+          printf 'KODI_CAFEGLSL_KEY_FILE=%s\nKODI_CAFEGLSL_CACHE_DIR=%s/cafe-static-cache\n' "$proof" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cafe-static-cache
+          key: ${{ steps.cafe_key.outputs.key }}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-platform-log-prefix
+          key: wiiu-kodi-platform-log-fmt91-spdlog110-ppc-f97cca81c09c-${{ hashFiles('kodi-platform-log-gate/build.sh','kodi-platform-log-gate/patch_spdlog.py') }}
+      - name: Compile original font cache and bounded renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/font-render
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          bash kodi-font-render-gate/build.sh sources/kodi sources/gx2gl sources/cafeglsl build/font-render artifacts/font-render "$RUNNER_TEMP/font-static-prefix" "$RUNNER_TEMP/font-host" 2>&1 | tee artifacts/font-render/build.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wiiu-font-render-native
+          path: artifacts/font-render/
+          if-no-files-found: warn
+          retention-days: 7

@@ -156,14 +156,14 @@ bool draw(Reference& ref,ObservedFont& font,CGraphicContext& context,unsigned ph
  glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
  glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT);
  // Verify real provider restores a non-default unpack alignment and active unit.
- glActiveTexture(GL_TEXTURE1);glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+ glActiveTexture((GL_TEXTURE0+1));glPixelStorei(GL_UNPACK_ALIGNMENT,1);
  const auto v=text(s);
  if(!font.Shaped(v))return false;
  font.Draw(context,v,color);glFinish();
  GLint active=0,align=0,program=-1;
  glGetIntegerv(GL_ACTIVE_TEXTURE,&active);glGetIntegerv(GL_UNPACK_ALIGNMENT,&align);
  glGetIntegerv(GL_CURRENT_PROGRAM,&program);
- if(active!=GL_TEXTURE1||align!=1||program!=0||!kodi_font_platform::Good()||!clean())return false;
+ if(active!=(GL_TEXTURE0+1)||align!=1||program!=0||!kodi_font_platform::Good()||!clean())return false;
  glActiveTexture(GL_TEXTURE0);glPixelStorei(GL_UNPACK_ALIGNMENT,4);
  Bytes want;unsigned visible=0,covered=0;
  if(font.Baseline()!=ref.baseline||!expected(ref,font,s,color,want,visible,covered)||
