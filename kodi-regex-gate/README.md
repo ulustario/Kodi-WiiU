@@ -1,0 +1,5 @@
+# Gate host Kodi CRegExp, UTF8, XML entity repair
+
+Prova diagnostica con Kodi `a3a448d26b8d560a65655dab2cd122994dc4e146` e archivio PCRE 8.45 esatto (SHA512 nel pin originale), UTF e proprietà Unicode attivi, JIT volutamente disabilitato. Riuso logger e TinyXML reali. Lo stage conserva CRegExp e CUtf8Utils interi (solo include logger adattato), le due funzioni originali StringUtils digit/hex, il costruttore e InternalParse originali di CXBMCTinyXML con encoding UTF8 esplicito, non le API di charset detection, conversione o file.
+
+Il fixture sintetico verifica offset/length/capture/replacement, Unicode properties, UTF8 boundaries e recupero entità XML. Documenta esplicitamente il difetto originale nella validazione F0: un caso valido rifiutato e un overlong accettato. Il marker di divergenza non certifica la validazione universale o la sicurezza UTF8. Nessuna correzione silenziosa e nessuna rete durante l'esecuzione del fixture. Nessun JIT o memoria eseguibile; prova host prima di qualsiasi port Wii U.

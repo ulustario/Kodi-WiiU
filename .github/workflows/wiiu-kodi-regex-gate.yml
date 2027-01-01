@@ -1,0 +1,68 @@
+name: Wii U Kodi original regex and UTF8 XML entity repair host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-regex-gate/**'
+      - '.github/workflows/wiiu-kodi-regex-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi PCRE wrapper and dependency pins
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-settings
+          sparse-checkout: |
+            xbmc/utils/RegExp.cpp
+            xbmc/utils/RegExp.h
+            xbmc/utils/Utf8Utils.cpp
+            xbmc/utils/Utf8Utils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/XBMCTinyXML.cpp
+            xbmc/utils/XBMCTinyXML.h
+            tools/depends/target/pcre/PCRE-VERSION
+            tools/depends/target/pcre/Makefile
+            tools/depends/target/tinyxml/Makefile
+            tools/depends/target/tinyxml2/TINYXML2-VERSION
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.h
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build and execute exact original regex UTF8 and XML entity repair on host
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/regex-host
+          bash kodi-regex-gate/build_host.sh sources/kodi-settings build/regex-host-work artifacts/regex-host 2>&1 | tee artifacts/regex-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-regex-host
+          path: artifacts/regex-host/
+          if-no-files-found: warn
+          retention-days: 7
