@@ -1,0 +1,87 @@
+name: Wii U bounded local playback original picture and conversion matrix native gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-local-playback-gate/**'
+      - '.github/workflows/wiiu-kodi-local-playback-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      FFMPEG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi source files and licenses
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-local-playback
+          sparse-checkout: |
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.h
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h
+            xbmc/cores/VideoPlayer/DVDStreamInfo.h
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.cpp
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.h
+            xbmc/cores/DataCacheCore.cpp
+            xbmc/cores/DataCacheCore.h
+            xbmc/cores/VideoPlayer/Interface/StreamInfo.h
+            xbmc/cores/VideoPlayer/Interface/TimingConstants.h
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/ConversionMatrix.cpp
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/ConversionMatrix.h
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/YUV2RGBShaderGL.cpp
+            system/shaders/GL/1.5/gl_yuv2rgb_basic.glsl
+            system/shaders/GL/1.5/gl_yuv2rgb_vertex.glsl
+            system/shaders/GL/1.5/gl_output.glsl
+            LICENSES/LGPL-2.1-or-later
+            xbmc/threads/Lockables.h
+            xbmc/threads/CriticalSection.h
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Restore target FFmpeg installed prefix
+        id: cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffcodec-mp4-prefix
+          key: wiiu-ffcodec-mp4-601-ppc-f97cca81c09c-${{ hashFiles('ffcodec-mp4-gate/build.sh','ffcodec-gate/stage_ffcodec.py','ffcodec-gate/source/h264_wiiu.c','h264-gate/source/annexb_sps.h') }}
+      - name: Build original Kodi picture and buffer methods and real guest RPX
+        id: build
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/kodi-local-playback-gate
+          bash kodi-local-playback-gate/build.sh sources/kodi-local-playback build/kodi-local-playback-work artifacts/kodi-local-playback-gate 2>&1 | tee artifacts/kodi-local-playback-gate/build.log
+      - name: Save verified installed libraries only
+        if: success() && steps.build.outputs.cache_eligible == 'true' && steps.cache.outputs.cache-hit != 'true' && steps.cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffcodec-mp4-prefix
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Publish gate and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-local-playback-gate
+          path: artifacts/kodi-local-playback-gate/
+          if-no-files-found: warn
+          retention-days: 7
