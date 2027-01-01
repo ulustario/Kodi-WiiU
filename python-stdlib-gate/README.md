@@ -25,3 +25,13 @@ di `Py_FinalizeEx`, e dopo finalizzazione esige due cleanup effettivi,
 zero key/record e shutdown. Nessun record o chiave worker viene cancellato
 forzatamente dal test. Non si dichiara ancora supporto nativo threading,
 XML/pyexpat, struct, zip/zlib, SQLite, Kodi add-on, SMB o accesso rete.
+
+Il workflow dedicato `wiiu-python-stdlib-gate.yml` riutilizza lo script
+originale, senza modificarlo, per ricostruire la stessa libreria statica
+PPC32 big-endian. Collega un nuovo RPX, con il provider TSS originale e le
+funzioni reali `pthread_create/detach`, `sem_init/wait/post`, `_thread`. I
+manifest dei moduli e il C header generato sono fissati agli hash verificati
+in due processi host indipendenti. Il precedente RPX core non è rimpiazzato;
+non viene caricato di nuovo come artefatto. Il nuovo link rifiuta `_json`,
+`_ssl`, `_socket` e gli altri moduli esclusi. La prova emulatore separata
+potrà avvenire solo dopo il link e non è dichiarata da questa pipeline.
