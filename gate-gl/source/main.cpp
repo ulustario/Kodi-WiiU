@@ -25,6 +25,7 @@
 #include "shader_platform.hpp"
 #include "real_shader_probe.hpp"
 #include "texture_probe.hpp"
+#include "bundle_probe.hpp"
 #include "gui_batch_probe.hpp"
 #include "gui_render_probe.hpp"
 
@@ -549,6 +550,9 @@ int main() {
         render.pass?"PASS":"FAIL",(unsigned)render.hidden,(unsigned)render.borderClamp,(unsigned)render.aspectPixels,
         (unsigned)render.mapReleased,(unsigned)render.deferred,(unsigned)render.flushed,(unsigned)render.freed);
       ok=render.pass&&ok;
+      const bool bundle=kodi_local_bundle::Run(r.fbo,"fs:/vol/content/xbt-fixtures",
+        +[](const std::string& line){OSReport("%s\n",line.c_str());});
+      ok=bundle&&ok;
       glBindTexture(GL_TEXTURE_2D,r.target);
       glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16,W,H,0,GL_RGBA,GL_SHORT,nullptr);
       fbo16=check("rgba16 alloc")&&glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE

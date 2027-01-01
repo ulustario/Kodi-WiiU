@@ -68,6 +68,33 @@ jobs:
             xbmc/platform/posix/threads/RecursiveMutex.h
             xbmc/platform/posix/threads/RecursiveMutex.cpp
             xbmc/utils/Geometry.h
+            xbmc/filesystem/XbtManager.cpp
+            xbmc/filesystem/XbtManager.h
+            xbmc/URL.cpp
+            xbmc/URL.h
+            xbmc/utils/UrlOptions.cpp
+            xbmc/utils/UrlOptions.h
+            xbmc/utils/Variant.cpp
+            xbmc/utils/Variant.h
+            xbmc/guilib/XBTF.h
+            xbmc/guilib/XBTF.cpp
+            xbmc/guilib/XBTFReader.h
+            xbmc/guilib/XBTFReader.cpp
+            xbmc/guilib/TextureBundleXBT.h
+            xbmc/guilib/TextureBundleXBT.cpp
+            xbmc/utils/EndianSwap.h
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
             LICENSE.md
             LICENSES
           sparse-checkout-cone-mode: false
@@ -94,7 +121,7 @@ jobs:
           rm -f /etc/apt/sources.list.d/devkitpro.list
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git pkg-config ninja-build cmake g++ python3-venv \
+            ca-certificates curl git make pkg-config ninja-build cmake g++ python3-venv \
             python3-pip python3-setuptools python3-mako python3-yaml python3-packaging bison flex
           python3 -m venv --system-site-packages "$RUNNER_TEMP/cafe-meson"
           "$RUNNER_TEMP/cafe-meson/bin/python" -m pip install --no-cache-dir 'meson==1.7.2'
@@ -154,6 +181,18 @@ jobs:
         with:
           path: ${{ runner.temp }}/cafe-static-cache
           key: ${{ steps.cafe_key.outputs.key }}
+      - name: Restore exact verified fmt/spdlog prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-platform-log-prefix
+          key: wiiu-kodi-platform-log-fmt91-spdlog110-ppc-f97cca81c09c-${{ hashFiles('kodi-platform-log-gate/build.sh','kodi-platform-log-gate/patch_spdlog.py') }}
+      - name: Restore only the existing minimal verified LZO prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-lzo-prefix
+          key: wiiu-kodi-lzo210-ppc-f97cca81c09c-${{ hashFiles('kodi-xbt-manager-gate/build_lzo_prefix.sh') }}
       - name: Build exact Kodi GUI GL native RPX (no emulator)
         shell: bash
         run: |
@@ -172,6 +211,19 @@ jobs:
           cp build/gl-gate/original-gui-shaders.sha256 build/gl-gate/original-matrix.sha256 build/gl-gate/staged-matrix.sha256 build/gl-gate/provider-trace.json build/gl-gate/original-graphic-context.sha256 build/gl-gate/staged-graphic-context.sha256 build/gl-gate/original-shader-class.sha256 build/gl-gate/staged-shader-class.sha256 build/gl-gate/original-real-shader.sha256 build/gl-gate/staged-real-shader.sha256 build/gl-gate/original-texture.sha256 build/gl-gate/staged-texture.sha256 build/gl-gate/original-gui-batch.sha256 build/gl-gate/staged-gui-batch.sha256 "$out/"
           cp build/gl-gate/texture-edge-source/source-proof.txt "$out/texture-edge-source-proof.txt"
           cp build/gl-gate/texture-edge-host.log build/gl-gate/native-lock-preprocessor.txt "$out/"
+          mkdir -p "$out/local-bundle" "$out/content"
+          cp -r build/gl-gate/local-bundle-proof/. "$out/local-bundle/"
+          cp -r build/gl-gate/local-bundle-work/proof/. "$out/local-bundle/"
+          cp build/gl-gate/texture-source/clog-source-proof.txt "$out/local-bundle/"
+          cp -r build/gl-gate/local-bundle-work/content/xbt-fixtures "$out/content/"
+          (cd "$out/content/xbt-fixtures" && sha256sum -c "$out/local-bundle/fixtures.sha256")
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_local_bundle.a > "$out/local-bundle/original-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CTextureBundleXBT::|CXbtManager::|CXBTFReader::|CURL::|CLog::|lzo1x_decompress_safe|OS(Init|Lock|TryLock|Unlock)Mutex|kodi_local_bundle::Run' > "$out/local-bundle/linked-nm.txt"
+          for symbol in 'CTextureBundleXBT::LoadTexture' 'CTextureBundleXBT::LoadAnim' 'CTextureBundleXBT::OpenLocalBundle' 'CXbtManager::GetReader' 'CXbtManager::Release' 'CXBTFReader::Load' 'lzo1x_decompress_safe' 'CLog::GetInstance' 'kodi_local_bundle::Run';do
+            grep -F "$symbol" "$out/local-bundle/linked-nm.txt" >/dev/null
+          done
+          grep -F 'CTextureBundleXBT::ConvertFrameToTexture' "$out/local-bundle/original-nm.txt" >/dev/null
+          if grep -Fq 'CURL::Parse(' "$out/local-bundle/linked-nm.txt" || grep -Fq 'CURL::Get()' "$out/local-bundle/linked-nm.txt";then exit 1;fi
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_matrix.a > "$out/original-matrix-nm.txt"
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CMatrixGL::|glMatrixProject|glMatrixModview' > "$out/linked-matrix-nm.txt"
           grep -F 'CMatrixGL::MultMatrixf' "$out/linked-matrix-nm.txt"

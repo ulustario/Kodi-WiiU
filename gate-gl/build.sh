@@ -21,10 +21,13 @@ require_pin "$gx" 25fb14263e510e44e42ee523c5619dbfd0cd866e
 require_pin "$cafe" fc444366ecf038914385e88dc2cc7903ef058a67
 python3 "$root/provider_trace.py" "$cafe" "$gx" "$build/provider-trace.json"
 bash "$root/build_cafeglsl.sh" "$cafe" "$build" "$root"
+bash "$root/local-bundle/prepare.sh" "$kodi" "$build/local-bundle-work"
 cmake -S "$root" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
   -DKODI_ROOT="$kodi" -DGX2GL_ROOT="$gx" -DGX2GL_CAFEGLSL_ROOT="$cafe"
+bash "$root/local-bundle/host.sh" "$kodi" "$gx" "$build" | tee "$build/local-bundle-proof/host.log"
+python3 -B "$root/local-bundle/oracle.py"
 # Prova indipendente del corpo originale e del fix sulla memoria CPU;
 # il test proiettato non pretende un CTexture/GL completo. Il RPX
 # eserciterà separatamente il vero CGLTexture e i texel di padding.

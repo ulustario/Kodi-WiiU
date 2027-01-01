@@ -1,0 +1,7 @@
+#include "bundle_layout.hpp"
+#include <iostream>
+using namespace kodi_local_bundle;
+int main(){CXBTFFrame f;f.SetWidth(3);f.SetHeight(2);f.SetFormat(XB_FMT_A8R8G8B8);f.SetPackedSize(24);f.SetUnpackedSize(24);unsigned n=0;auto ck=[&](bool v,const char* s){++n;if(!v){std::cerr<<s<<" FAIL\n";std::exit(1);}std::cout<<s<<" PASS\n";};
+auto g=Validate(f,4096);ck(g&&g->decoded==24&&g->aligned==128,"raw"); f.SetPackedSize(19);ck(bool(Validate(f,4096)),"packed");f.SetFormat(static_cast<XB_FMT>(XB_FMT_A8R8G8B8|XB_FMT_OPAQUE));ck(Validate(f,4096)&&!f.HasAlpha(),"opaque");
+auto b=f;b.SetWidth(0);ck(!Validate(b,4096),"zero-width");b=f;b.SetHeight(0);ck(!Validate(b,4096),"zero-height");b=f;b.SetWidth(UINT32_MAX);b.SetHeight(UINT32_MAX);ck(!Validate(b,UINT32_MAX),"overflow");b=f;b.SetWidth(400);b.SetHeight(11000);ck(!Validate(b,16384),"allocation-budget");ck(!Validate(f,3),"aligned-width-over-max");
+b=f;b.SetUnpackedSize(23);ck(!Validate(b,4096),"short-decoded");b=f;b.SetUnpackedSize(25);ck(!Validate(b,4096),"long-decoded");b=f;b.SetUnpackedSize(0x100000018ull);ck(!Validate(b,4096),"decoded-wrap");b=f;b.SetPackedSize(0);ck(!Validate(b,4096),"packed-zero");b=f;b.SetPackedSize(0x100000013ull);ck(!Validate(b,4096),"packed-wrap");b=f;b.SetFormat(XB_FMT_DXT1);ck(!Validate(b,4096),"dxt");b=f;b.SetFormat(XB_FMT_RGBA8);ck(!Validate(b,4096),"rgba");b=f;b.SetFormat(static_cast<XB_FMT>(0x20010));ck(!Validate(b,4096),"flags");b=f;b.SetDuration(UINT32_MAX);ck(!Validate(b,4096),"duration");std::cout<<"BUNDLE_LAYOUT_HOST_PASS checks="<<n<<"\n";}
