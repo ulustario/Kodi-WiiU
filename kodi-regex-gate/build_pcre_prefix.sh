@@ -19,7 +19,7 @@ cc="$DEVKITPPC/bin/powerpc-eabi-gcc";ar="$DEVKITPPC/bin/powerpc-eabi-ar"
  printf 'PCRE_BUILD_PCRE8=ON\nPCRE_SUPPORT_UTF=ON\nPCRE_SUPPORT_UNICODE_PROPERTIES=ON\nPCRE_SUPPORT_JIT=OFF\nPCRE_NO_RECURSE=ON\nPCRE_MATCH_LIMIT_RECURSION=1500\nPCRE_NEWLINE=ANYCRLF\n'
  "$cc" -dumpmachine; "$cc" --version
  sha256sum "$cc" "$ar" "$root/build_pcre_prefix.sh" "$DEVKITPRO/cmake/WiiU.cmake"
- pacman -Q devkitPPC wut wiiu-cmake devkitppc-newlib
+ dkp-pacman -Q devkitPPC wut wut-tools wiiu-cmake devkitppc-newlib
 } > "$work/identity.txt"
 verify_prefix() {
  cmp "$work/identity.txt" "$prefix/identity.txt" || return 1
