@@ -40,9 +40,17 @@ bool color(const DecodedFrameView& f,int x,int y) {
 
 PresentDecision present(void* opaque,const DecodedFrameView& f){
  auto& c=*static_cast<Control*>(opaque);const unsigned i=c.callbacks++;
- if(i!=f.index||i>=FIXTURE_FRAMES||f.width!=96||f.height!=48||f.format!=PixelFormat::YUV420P||f.pts_us!=int64_t(i)*40000||f.duration_us!=40000||f.source_color_space!=AVCOL_SPC_BT470BG||f.full_range||!f.plane[0]||!f.plane[1]||!f.plane[2]||f.stride[0]<96||f.stride[1]<48||f.stride[2]<48){c.ok=false;return PresentDecision::Failed;}
- for(unsigned k=0;k<3;++k)if(f.crc[k]!=fixture_crc[i][k]){c.ok=false;return PresentDecision::Failed;}
- for(int y=0;y<f.height;++y)for(int x=0;x<f.width;++x)if(!color(f,x,y)){c.ok=false;return PresentDecision::Failed;}
+ if(i!=f.index||i>=FIXTURE_FRAMES||f.width!=96||f.height!=48||f.format!=PixelFormat::YUV420P||f.pts_us!=int64_t(i)*40000||f.duration_us!=40000||f.source_color_space!=AVCOL_SPC_BT470BG||f.full_range||!f.plane[0]||!f.plane[1]||!f.plane[2]||f.stride[0]<96||f.stride[1]<48||f.stride[2]<48){
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG metadata cb=%u idx=%u size=%dx%d fmt=%d pts=%lld duration=%lld space=%d full=%u\n",i,f.index,f.width,f.height,static_cast<int>(f.format),(long long)f.pts_us,(long long)f.duration_us,f.source_color_space,static_cast<unsigned>(f.full_range));
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG planes present=%u/%u/%u stride=%d/%d/%d\n",static_cast<unsigned>(f.plane[0]!=nullptr),static_cast<unsigned>(f.plane[1]!=nullptr),static_cast<unsigned>(f.plane[2]!=nullptr),f.stride[0],f.stride[1],f.stride[2]);
+  c.ok=false;return PresentDecision::Failed;
+ }
+ for(unsigned k=0;k<3;++k)if(f.crc[k]!=fixture_crc[i][k]){
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG crc idx=%u plane=%u actual=%08x expected=%08x\n",i,k,(unsigned)f.crc[k],(unsigned)fixture_crc[i][k]);c.ok=false;return PresentDecision::Failed;
+ }
+ for(int y=0;y<f.height;++y)for(int x=0;x<f.width;++x)if(!color(f,x,y)){
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG matrix idx=%u x=%d y=%d\n",i,x,y);c.ok=false;return PresentDecision::Failed;
+ }
  if(i==c.throw_at)throw std::runtime_error("diagnostic presenter");
  if(i==c.fail_at)return PresentDecision::Failed;
  if(i==c.stop_at)return PresentDecision::Stop;
@@ -59,7 +67,11 @@ FilePlaybackResult play(const char* root,const char* path,Presenter callback,voi
 bool ownership(const FilePlaybackResult& r){return r.file_opened&&r.file_closed&&r.held_after_decoder_close&&r.pool_released&&r.file_bytes==10061&&r.read_calls>0&&r.seek_calls>=2&&r.size_queries>0&&r.bytes_read>0;}
 bool gate(const char* root){
  Control c;c.verbose=true;auto r=play(root,"sample.mp4",present,&c);
- if(!c.ok||c.callbacks!=8||r.status!=FileStatus::Complete||r.decoded!=8||r.presented!=8||r.reused!=6||r.ffmpeg_rc!=0||!ownership(r))return false;
+ if(!c.ok||c.callbacks!=8||r.status!=FileStatus::Complete||r.decoded!=8||r.presented!=8||r.reused!=6||r.ffmpeg_rc!=0||!ownership(r)){
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG result cb_ok=%u callbacks=%u status=%d decoded=%u presented=%u reused=%u rc=%d\n",static_cast<unsigned>(c.ok),c.callbacks,static_cast<int>(r.status),r.decoded,r.presented,r.reused,r.ffmpeg_rc);
+  OUT("KODI_WIIU_LOCAL_FILE_DIAG ownership opened=%u closed=%u held=%u released=%u bytes=%llu read=%u seek=%u size=%u\n",static_cast<unsigned>(r.file_opened),static_cast<unsigned>(r.file_closed),static_cast<unsigned>(r.held_after_decoder_close),static_cast<unsigned>(r.pool_released),(unsigned long long)r.file_bytes,r.read_calls,r.seek_calls,r.size_queries);
+  return false;
+ }
  SAY("KODI_WIIU_LOCAL_FILE_COMPLETE bytes=10061 decoded=8 callback_presented=8 actual_read_seek_size=1 file_closed=1 held_released=1 reuse=6");
  Control stop;stop.stop_at=3;r=play(root,"sample.mp4",present,&stop);
  if(!stop.ok||stop.callbacks!=4||r.status!=FileStatus::Stopped||r.decoded!=4||r.presented!=3||r.ffmpeg_rc!=AVERROR_EXIT||!ownership(r))return false;
