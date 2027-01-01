@@ -1,0 +1,34 @@
+name: Wii U PPC exact packet predicate diagnostic gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cemu-packet-predicate-gate/**'
+      - '.github/workflows/wiiu-cemu-packet-predicate-gate.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build native diagnostic for actual PPC predicate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/cemu-packet-predicate-gate
+          bash cemu-packet-predicate-gate/build.sh build/cemu-packet-predicate-work artifacts/cemu-packet-predicate-gate 2>&1 | tee artifacts/cemu-packet-predicate-gate/build.log
+      - name: Publish RPX and source proof
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-cemu-packet-predicate-gate
+          path: artifacts/cemu-packet-predicate-gate/
+          if-no-files-found: warn
+          retention-days: 7
