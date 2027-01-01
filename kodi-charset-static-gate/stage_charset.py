@@ -15,7 +15,15 @@ def main():
     for path,sha in BLOBS.items():
         b=(source/path).read_bytes();assert hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()==sha,path
         data[path]=b;lines.append("blob "+sha+" "+path)
-    # Il macro globale crea davvero una istanza in ciascuna TU, anche senza accessi.\n    # Escludiamo solo le due righe globali nel gate statico, non il corpo della classe.\n    header=data["xbmc/utils/CharsetConverter.h"]\n    global_tail=b"XBMC_GLOBAL_REF(CCharsetConverter,g_charsetConverter);\\n#define g_charsetConverter XBMC_GLOBAL_USE(CCharsetConverter)\\n"\n    assert header.endswith(global_tail) and header.count(global_tail)==1\n    (stage/"utils").mkdir(exist_ok=True)\n    (stage/"utils/CharsetConverter.h").write_bytes(header[:-len(global_tail)])\n    lines.append("gate header exact class; omit only global ref and macro tail; stage header sha256="+hashlib.sha256(header[:-len(global_tail)]).hexdigest())\n    p="xbmc/utils/CharsetConverter.cpp"
+    # Il macro globale crea davvero una istanza in ciascuna TU, anche senza accessi.
+    # Escludiamo solo le due righe globali nel gate statico, non il corpo della classe.
+    header=data["xbmc/utils/CharsetConverter.h"]
+    global_tail=b"XBMC_GLOBAL_REF(CCharsetConverter,g_charsetConverter);\n#define g_charsetConverter XBMC_GLOBAL_USE(CCharsetConverter)\n"
+    assert header.endswith(global_tail) and header.count(global_tail)==1
+    (stage/"utils").mkdir(exist_ok=True)
+    (stage/"utils/CharsetConverter.h").write_bytes(header[:-len(global_tail)])
+    lines.append("gate header exact class; omit only global ref and macro tail; stage header sha256="+hashlib.sha256(header[:-len(global_tail)]).hexdigest())
+    p="xbmc/utils/CharsetConverter.cpp"
     def exact(a,b,first,last):
         v=data[p].splitlines(keepends=True)[a-1:b]
         assert len(v)==b-a+1 and v[0].strip()==first and v[-1].strip()==last
