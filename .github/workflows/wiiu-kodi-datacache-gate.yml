@@ -1,0 +1,53 @@
+name: Wii U Kodi full original DataCacheCore host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-datacache-gate/**'
+      - '.github/workflows/wiiu-kodi-datacache-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact full original DataCacheCore and lock sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-datacache
+          sparse-checkout: |
+            xbmc/cores/DataCacheCore.cpp
+            xbmc/cores/DataCacheCore.h
+            xbmc/cores/EdlEdit.h
+            xbmc/ServiceBroker.h
+            xbmc/utils/GlobalsHandling.h
+            xbmc/threads/CriticalSection.h
+            xbmc/threads/Lockables.h
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Compile full original class and run real host lock/lifetime oracle
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/datacache-host
+          bash kodi-datacache-gate/build_host.sh sources/kodi-datacache build/datacache-host-work artifacts/datacache-host 2>&1 | tee artifacts/datacache-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-datacache-host
+          path: artifacts/datacache-host/
+          if-no-files-found: warn
+          retention-days: 7
