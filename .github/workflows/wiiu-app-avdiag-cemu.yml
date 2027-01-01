@@ -1,4 +1,4 @@
-name: Wii U Kodi prebuffered AV diagnostic on verified V3 Cemu
+name: Wii U Kodi prebuffered AV diagnostic on qualified combined Cemu
 on:
   workflow_dispatch:
   push:
@@ -19,23 +19,30 @@ jobs:
         mode: [interp, jit]
     env:
       NATIVE_RUN: '53148017725'
-      PROVIDER_RUN: '53143577786'
+      PROVIDER_RUN: '53149278761'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Restore only the previously runtime-tested V3 readback provider
+      - name: Checkout exact qualified provider verification sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c04a76ddee57120d10a0f2b0d5352e0406631f06
+          path: provider-verifier-source
+          sparse-checkout: ci
+          persist-credentials: false
+      - name: Restore only the qualified combined Cemu provider
         id: cemu_cache
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
         with:
-          path: ${{ runner.temp }}/cemu-readback-views
-          key: cemu-trap-clear-views-readback-experiment-ubuntu24-x64-a6fb0a48-9e23fbaf1f73e0a023e0b3b62d2ba43ed7680498976e67ecf54bf7cb6bcaf769
-      - name: Recover immutable V3 package if cache missed
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          key: cemu-combined-vfs-truncate-ubuntu24-x64-a6fb0a48-299890153c26936a3774ab7bbc66a16d6bee74b9c518725164b4ddf62ae42c4c
+      - name: Recover immutable combined package if cache missed
         if: steps.cemu_cache.outputs.cache-hit != 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: cemu-trap-clear-views-readback-experiment-package
-          path: ${{ runner.temp }}/cemu-readback-views
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
           repository: ${{ github.repository }}
           run-id: ${{ env.PROVIDER_RUN }}
           github-token: ${{ github.token }}
@@ -60,14 +67,14 @@ jobs:
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "artifacts/avdiag-guest/$kind-artifacts.json"
           done
           python3 -B ci/kodi-app-avdiag-cemu/gate.py --self-test
-          python3 -B ci/kodi-app-avdiag-cemu/gate.py --install-deps --package "$RUNNER_TEMP/cemu-readback-views" --output artifacts/avdiag-guest
+          python3 -B ci/kodi-app-avdiag-cemu/gate.py --install-deps --provider-source provider-verifier-source --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --output artifacts/avdiag-guest
       - name: Actual readback, original decode, AX submission deadline and cleanup oracle
         shell: bash
         run: |
           set -euo pipefail
           ulimit -c 0
           xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
-             python3 -B ci/kodi-app-avdiag-cemu/gate.py --mode "${{ matrix.mode }}" --package "$RUNNER_TEMP/cemu-readback-views" \
+             python3 -B ci/kodi-app-avdiag-cemu/gate.py --mode "${{ matrix.mode }}" --provider-source provider-verifier-source --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
              --artifact "$RUNNER_TEMP/avdiag-native" --output artifacts/avdiag-guest \
              --native-run artifacts/avdiag-guest/native-run.json --native-artifacts artifacts/avdiag-guest/native-artifacts.json \
              --provider-run artifacts/avdiag-guest/provider-run.json --provider-artifacts artifacts/avdiag-guest/provider-artifacts.json \

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Pin verified prebuffered AV RPX and v3 provider; no physical sync or realtime decode claim."""
-import argparse,hashlib,importlib.util,json,re,shutil,sys,tempfile
+"""Pin verified prebuffered AV RPX and qualified combined provider; no physical sync or realtime decode claim."""
+import argparse,hashlib,importlib.util,json,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
 CI=Path(__file__).resolve().parents[1]
 PINS={CI/'cemu-verified-runtime/launcher.py':'377ce16919dbc5c7e5fe3faf7d8e4f359574fc42',
@@ -15,17 +15,15 @@ for path,want in PINS.items():
  if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=want:raise ValueError('Oracle/provider mismatch '+str(path))
 spec=importlib.util.spec_from_file_location('av_oracle',CI.parent/'kodi-app-avdiag-gate/verify_guest.py')
 oracle=importlib.util.module_from_spec(spec);spec.loader.exec_module(oracle)
-sys.path.insert(0,str(CI/'cemu-readback-views-experiment'))
-from verify_views_package import verify
 sys.path.insert(0,str(CI/'cemu-verified-runtime'))
 import launcher
 import install_runtime_deps as deps
-PROVIDER_RUN=53143577786
-PROVIDER_COMMIT='bfcc3087478d32b38b19facfbbec6e61dfa2ba90'
-PROVIDER_ARTIFACT=18402459635
-PROVIDER_ZIP='de78e4675445f1c9972ce7ef5755e16a8c4a08eacbaa9a2ab7e9ee210dbeac7a'
-PROVIDER_SHA='751bdfd771b900055f3c12c87da922b9f660f4f16be2f979dc84f709778bfdbf'
-PROVIDER_MANIFEST='bd0cb09f61dca18047c36cddcb3159f583e9fae5759ea5df873ed4f074cb2505'
+PROVIDER_RUN=53149278761
+PROVIDER_COMMIT='c04a76ddee57120d10a0f2b0d5352e0406631f06'
+PROVIDER_ARTIFACT=18405288442
+PROVIDER_ZIP='901cddc20144b878a8f1f3752e55d01f64fe7d200886b03073b7844fd673c0ab'
+PROVIDER_SHA='4042a7ca23fa8a604981875b8ddb67e847dfb06814f82b67020418eb86b84973'
+PROVIDER_MANIFEST='f6a3ed77182dd6f9ea8c5d1420742b27aac9647616efb2e1843fa4100724ca5c'
 EXIT='The title terminated the process by calling coreinit.exit('
 BRIDGE=['KODI_WIIU_PICTURE_DECODE hw=0 sent=8 before=8 after=8 timebase=1000000','KODI_PICTURE_TRACE cleanup_done hw=0 rc=0']
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
@@ -66,13 +64,26 @@ def verify_artifact(artifact,pin):
  for marker in ('KODI_AVDIAG_ORACLE_SELFTEST_PASS','KODI_AVDIAG_SINGLE_DISPLAY_STAGE_PASS','KODI_AVDIAG_BUILD_PASS'):
   if marker not in build:raise ValueError('Build proof missing '+marker)
  return rpx
+provider_verify=None
+def load_provider(source):
+ global provider_verify
+ root=Path(source).resolve()
+ if subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()!=PROVIDER_COMMIT:raise ValueError('Provider source checkout mismatch')
+ subprocess.run(['git','-C',str(root),'diff','--quiet','HEAD','--','ci'],check=True)
+ path=root/'ci/cemu-combined-vfs-truncate/verify_combined_package.py'
+ raw=path.read_bytes()
+ if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!='de53501da6fd0ea1313b0daa109345893040007c':raise ValueError('Provider verifier mismatch')
+ spec=importlib.util.spec_from_file_location('boundary_combined_verifier',path)
+ m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);provider_verify=m.verify
+ return m
 def locked_verify(package):
- actual=verify(package)
- if actual!=(PROVIDER_SHA,PROVIDER_MANIFEST):raise ValueError('Provider not exact v3')
+ if provider_verify is None:raise ValueError('Provider source not loaded')
+ actual=provider_verify(package)
+ if actual!=(PROVIDER_SHA,PROVIDER_MANIFEST):raise ValueError('Provider not exact qualified combined')
  return actual
 def install_deps(package,output):
  locked_verify(package)
- # Actual v3 ELF has exactly the same 43 DT_NEEDED as verified installer map.
+ # Actual combined ELF has exactly the same 43 DT_NEEDED as verified installer map.
  deps.CEMU_SHA=PROVIDER_SHA;deps.MANIFEST_SHA=PROVIDER_MANIFEST
  deps.TOOLS=deps.TOOLS+('imagemagick',)
  before=sys.argv;sys.argv=['install_runtime_deps.py','--package',str(package),'--output',str(output)]
@@ -126,10 +137,11 @@ def classify(log,title,mode):
  return pixels==6558720 and order==expected and len(terminal)==1 and len(exits)==1 and exits[0][0]>terminal[0] and exits[0][1].endswith('coreinit.exit(0)') and len(titles)==1 and titles[0][1].endswith(title) and titles[0][0]<terminal[0] and launcher.mode_verified(log,mode,lambda l:'KODI_AVDIAG_MENU session=0 ' in l) and not any(x in log for x in ('CEMU_PPC_TRAP_TAKEN','KODI_SHADER_GL_ERROR','KODI_GL_ERROR')) and trace_check(log)
 def main():
  p=argparse.ArgumentParser();p.add_argument('--self-test',action='store_true');p.add_argument('--install-deps',action='store_true');p.add_argument('--mode',choices=('jit','interp'))
- for arg in ('package','artifact','output','native-run','native-artifacts','provider-run','provider-artifacts','pin','deps-proof'):p.add_argument('--'+arg,type=Path)
+ for arg in ('package','artifact','output','native-run','native-artifacts','provider-run','provider-artifacts','pin','deps-proof','provider-source'):p.add_argument('--'+arg,type=Path)
  a=p.parse_args()
  if a.install_deps:
-  if not a.package or not a.output:p.error('package/output required')
+  if not a.package or not a.output or not a.provider_source:p.error('package/output/provider source required')
+  load_provider(a.provider_source)
   install_deps(a.package,a.output);return 0
  if a.self_test:
   oracle.selftest()
@@ -177,10 +189,11 @@ def main():
    assert not classify('\n'.join(lines),title,'jit' if mode=='interp' else 'interp')
    assert not test(lines+['CEMU_PPC_TRAP_TAKEN'])
   print('KODI_AVDIAG_REAL_STAGING_TRACE_SELFTEST_PASS 50 pairs');return 0
- if not all((a.mode,a.package,a.artifact,a.output,a.native_run,a.native_artifacts,a.provider_run,a.provider_artifacts,a.pin,a.deps_proof)):p.error('immutable inputs required')
+ if not all((a.mode,a.package,a.artifact,a.output,a.native_run,a.native_artifacts,a.provider_run,a.provider_artifacts,a.pin,a.deps_proof,a.provider_source)):p.error('immutable inputs required')
+ load_provider(a.provider_source)
  pin=json.loads(a.pin.read_text())
  verify_run(json.loads(a.native_run.read_text()),json.loads(a.native_artifacts.read_text()),pin['run'],pin['source'],pin['artifact'],'wiiu-app-avdiag',pin['zip_sha'])
- verify_run(json.loads(a.provider_run.read_text()),json.loads(a.provider_artifacts.read_text()),PROVIDER_RUN,PROVIDER_COMMIT,PROVIDER_ARTIFACT,'cemu-trap-clear-views-readback-experiment-package',PROVIDER_ZIP)
+ verify_run(json.loads(a.provider_run.read_text()),json.loads(a.provider_artifacts.read_text()),PROVIDER_RUN,PROVIDER_COMMIT,PROVIDER_ARTIFACT,'cemu-combined-vfs-truncate-package',PROVIDER_ZIP)
  verify_deps(json.loads(a.deps_proof.read_text()))
  expected=locked_verify(a.package);launcher.verify_patched_package=locked_verify
  rpx=verify_artifact(a.artifact,pin);out=a.output.resolve();out.mkdir(parents=True,exist_ok=True)
@@ -194,7 +207,7 @@ def main():
  log=result.pop('log');ok=classify(log,pin['title'],a.mode)
  host=result['host_process_rc']==0 and result['harness_reason'] in ('GUEST_TERMINAL','EMULATOR_EXITED') and (result['harness_reason']=='GUEST_TERMINAL' or not result['host_stopped_by_harness'])
  ok=ok and host and (result['cemu_sha256'],result['manifest_sha256'])==expected and locked_verify(a.package)==expected
- summary=dict(ok=ok,mode=a.mode,native_source=pin['source'],rpx_sha256=pin['hashes'][rpx.name],provider_run=PROVIDER_RUN,prebuffered_submission_only=True,realtime_decode_verified=False,physical_sync_verified=False,host_verified=host,real_staging_copy_verified=trace_check(log),runtime=result)
+ summary=dict(ok=ok,mode=a.mode,native_source=pin['source'],rpx_sha256=pin['hashes'][rpx.name],provider_run=PROVIDER_RUN,prebuffered_submission_only=True,immutable_fbo_restore_replay=True,realtime_decode_verified=False,physical_sync_verified=False,host_verified=host,real_staging_copy_verified=trace_check(log),runtime=result)
  if ok:summary.update(pixels_verified=6558720,uploaded_bytes_verified=26234880,video_submissions=10,actual_ax_clock_deadline_verified=True,guest_exit=0)
  (out/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary,indent=2));return 0 if ok else 1
 if __name__=='__main__':raise SystemExit(main())
