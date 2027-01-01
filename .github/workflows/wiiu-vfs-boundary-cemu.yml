@@ -1,0 +1,107 @@
+name: Wii U mounted VFS boundary on qualified combined provider
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-vfs-boundary-cemu.yml'
+      - 'ci/vfs-boundary-cemu/gate.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: jit
+            seconds: 180
+          - mode: interp
+            seconds: 600
+    env:
+      PROVIDER_RUN: '53149278761'
+      PROVIDER_SHA: 'c04a76ddee57120d10a0f2b0d5352e0406631f06'
+      PROVIDER_ARTIFACT: '18405288442'
+      PROVIDER_DIGEST: 'sha256:901cddc20144b878a8f1f3752e55d01f64fe7d200886b03073b7844fd673c0ab'
+      NATIVE_RUN: '53150077622'
+      NATIVE_SHA: '49dd8dd9be9847d64aab4c4adc2f402eed1542cf'
+      NATIVE_ARTIFACT: '18406127184'
+      NATIVE_DIGEST: 'sha256:9889b8e7f21478fad23977a7805455fe4938f20a2c024bc28827d45bf7765e10'
+      HOST_ARTIFACT: '18405044283'
+      HOST_DIGEST: 'sha256:9c60f5555e8f2e9b3652da5b2e71fec396c73b34879c662f326e98834ef5d487'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed exact 17-job qualified provider and exact native build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/vfs-boundary-guest
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN" | tee artifacts/vfs-boundary-guest/provider-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["PROVIDER_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN/jobs" | tee artifacts/vfs-boundary-guest/provider-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); names={"build","screen","cache_verified"}|{f"{n} ({m})" for n in ("emulator","app","sd-remount","sd-playback","cr-preserve") for m in ("jit","interp")}|{f"{n} ({m}, {s})" for n in ("vfs","python-core") for m,s in (("jit",180),("interp",600))}; a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert j["total_count"]==len(a)==len(names)==17 and set(a)==names and set(a.values())=={"success"}'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PROVIDER_ARTIFACT" | tee artifacts/vfs-boundary-guest/provider-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["PROVIDER_RUN"] and j["workflow_run"]["head_sha"]==os.environ["PROVIDER_SHA"] and j["digest"]==os.environ["PROVIDER_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | tee artifacts/vfs-boundary-guest/native-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/jobs" | tee artifacts/vfs-boundary-guest/native-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert a=={"host":"success","native":"success"}'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | tee artifacts/vfs-boundary-guest/native-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$HOST_ARTIFACT" | tee artifacts/vfs-boundary-guest/host-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["HOST_DIGEST"] and not j["expired"]'
+          python3 -B ci/vfs-boundary-cemu/gate.py --self-test
+      - name: Restore exact qualified combined provider cache
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          key: cemu-combined-vfs-truncate-ubuntu24-x64-a6fb0a48-299890153c26936a3774ab7bbc66a16d6bee74b9c518725164b4ddf62ae42c4c
+      - name: Recover immutable qualified artifact if cache missed
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact native VFS boundary RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-vfs-boundary-native
+          path: ${{ runner.temp }}/vfs-boundary-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact successful host evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-vfs-boundary-host
+          path: ${{ runner.temp }}/vfs-boundary-host
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify qualified provider and actual runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-combined-qualified/qualified.py --install-only --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --output artifacts/vfs-boundary-guest
+          python3 -B ci/vfs-boundary-cemu/gate.py --verify-only --artifact "$RUNNER_TEMP/vfs-boundary-native" --host "$RUNNER_TEMP/vfs-boundary-host"
+      - name: Run exact native boundary diagnostic with synthetic mounted SD
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/vfs-boundary-cemu/gate.py --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+            --artifact "$RUNNER_TEMP/vfs-boundary-native" --host "$RUNNER_TEMP/vfs-boundary-host" \
+            --mode "${{ matrix.mode }}" --seconds "${{ matrix.seconds }}" --output artifacts/vfs-boundary-guest
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-vfs-boundary-combined-${{ matrix.mode }}
+          path: artifacts/vfs-boundary-guest/
+          if-no-files-found: warn
+          retention-days: 7
