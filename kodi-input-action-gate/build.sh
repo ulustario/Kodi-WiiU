@@ -16,7 +16,7 @@ head="$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)"
 [[ "$(git -c safe.directory="$src" -C "$src" rev-parse HEAD)" == a3a448d26b8d560a65655dab2cd122994dc4e146 ]]
 python3 -B "$root/stage.py" "$src" "$work/input-stage"
 python3 -B "$repo/kodi-clog-gate/stage_clog.py" "$src" "$work/log-stage"
-cp "$work/input-stage/proof.txt" "$out/input-source-proof.txt"
+cp "$work/input-stage/input-source-proof.txt" "$out/input-source-proof.txt"
 cp "$work/log-stage/clog-source-proof.txt" "$out/"
 bash "$repo/kodi-platform-log-gate/build.sh" "$src" "$work/prior-work" "$work/prior-proof"
 cp "$work/prior-proof/"{log-deps-identity.txt,installed.sha256,fmt-LICENSE.rst,spdlog-LICENSE,spdlog-patch-proof.txt,target-archive-headers.txt,Kodi-LICENSE.md,Kodi-GPL-2.0-or-later,FMT-VERSION,SPDLOG-VERSION} "$out/"
