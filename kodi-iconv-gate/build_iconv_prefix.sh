@@ -15,7 +15,7 @@ sha=18a09de2d026da4f2d8b858517b0f26d853b21179cf4fa9a41070b2d140030ad9525637dc4f3
 grep -Fxq 'VERSION=1.17' "$src/tools/depends/target/libiconv/Makefile"
 grep -Fxq "SHA512=$sha" "$src/tools/depends/target/libiconv/Makefile"
 cc="$DEVKITPPC/bin/powerpc-eabi-gcc";ar="$DEVKITPPC/bin/powerpc-eabi-ar"
-cflags="-O2 -mcpu=750 -mhard-float -meabi -ffunction-sections -fdata-sections"
+cflags="-std=gnu17 -O2 -mcpu=750 -mhard-float -meabi -ffunction-sections -fdata-sections"
 ldflags="-specs=$DEVKITPRO/wut/share/wut.specs -L$DEVKITPRO/wut/lib"
 {
  printf 'source=%s\narchive_sha512=%s\ncontainer=%s\n' "$pin" "$sha" "$ICONV_CONTAINER_IMAGE"
@@ -55,6 +55,7 @@ else
   CC="$cc" AR="$ar" RANLIB="$DEVKITPPC/bin/powerpc-eabi-ranlib" CFLAGS="$cflags" LDFLAGS="$ldflags" \
     ./configure --host=powerpc-eabi --build="$(sh build-aux/config.guess)" --prefix="$tmp/install" \
       --disable-shared --enable-static --enable-extra-encodings --disable-nls --enable-cross-guesses=conservative
+  cp config.log "$out/"
   # Target upstream per localcharset e sola libreria: non compilare CLI/documentazione.
   make -j"$(nproc)" lib/localcharset.h
   make -C lib -j"$(nproc)" all
@@ -62,7 +63,6 @@ else
   mkdir -p "$tmp/install/include"
   cp include/iconv.h.inst "$tmp/install/include/iconv.h"
  )
- cp "$tmp/source/config.log" "$out/"
  mkdir -p "$prefix/include" "$prefix/lib"
  cp "$tmp/install/include/iconv.h" "$prefix/include/"
  cp "$tmp/install/lib/libiconv.a" "$prefix/lib/"
