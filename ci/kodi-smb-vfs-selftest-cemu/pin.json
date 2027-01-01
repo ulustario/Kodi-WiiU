@@ -1,0 +1,10 @@
+{
+  "source": "22417e1c6bec4a79407c2960d6813464fd0b60c8",
+  "native_run": 53148095437,
+  "native_artifact": 18405630868,
+  "native_zip_sha": "0024386f30fb308fffd4045dba9edd39119fb779706c11077af3fa907afca9d9",
+  "rpx_bytes": 112786,
+  "rpx_sha": "355b16a997a3e6234f137c063314eb963651b4520951b100538ec4895db4b132",
+  "contract_sha": "a24bcb891b203b5670a1eb4bbbdb88234c77aaff41a5bdb8add099e720e0d2f4",
+  "oracle_sha": "114e1589ee7668808cb7a6f8bac0d2c3e17ddf01519011ff71636d1eefe0e70c"
+}
