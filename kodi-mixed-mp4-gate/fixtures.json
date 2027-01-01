@@ -1,0 +1,62 @@
+{
+  "generator": "FFmpeg CLI 7.1.6 original source stream-copy remux",
+  "archive_sha256": "d892ee4d006a46b5268013be1e5cebc8701b47d5769003c634b64eddfd471796",
+  "raw_sha256": "4da025be424926010219b451dc38ae93a7a48f3d05c485afa76240e0b18ac3ae",
+  "entries": [
+    {
+      "name": "mixed-aac.mp4",
+      "size": 11809,
+      "sha256": "f55021b9f1c2bf0f9f953f0835d260198877661b6fe56ca882b0ed1fb1f790cc"
+    },
+    {
+      "name": "mixed-pcm-le.mov",
+      "size": 72399,
+      "sha256": "3509f5892f1ddf7a9c92bbdc18db16f6da05269f1e9388557c6408e3b64bbd4b"
+    },
+    {
+      "name": "mixed-pcm-be.mov",
+      "size": 72399,
+      "sha256": "c03cedde22ca3498af82645e021432a9a79429aabfd958f45a0005faf6ff49c8"
+    },
+    {
+      "name": "wrong-rate.mov",
+      "size": 12104,
+      "sha256": "45d8a98867408ffc8e644bf04ed0ab6770cbeb6a89dd5908f9d6f2269bfc6636"
+    },
+    {
+      "name": "wrong-channels.mov",
+      "size": 11760,
+      "sha256": "05f2d440adcebf000f613416a90deb899608aacf06969f6ebf759bf45caba68e"
+    },
+    {
+      "name": "offset.mov",
+      "size": 72415,
+      "sha256": "e3952fb16d7a7c1f150bae38dfd100252f2452070684cf6641933a9a8b5584c2"
+    },
+    {
+      "name": "silent.mp4",
+      "size": 10443,
+      "sha256": "87368a2a9a1afb4b84caaed0eb7060fc0673e596dc691809461f2b3f39b715a9"
+    },
+    {
+      "name": "audio-only.m4a",
+      "size": 1519,
+      "sha256": "b4e309c64a6994816c9fa1139eb2efb5c94a8bf7f2d151e59c51be1ce06b0c02"
+    },
+    {
+      "name": "three-streams.mov",
+      "size": 13310,
+      "sha256": "5f7784479aa227a5118ecc8935b5abec85227b47ef8101dbdd6bb5f4c91c61e9"
+    },
+    {
+      "name": "short-audio.mov",
+      "size": 41659,
+      "sha256": "674f5cded454eef1c95bf1049c04f72ae8340c90d1ee246b0340b6f35ef5f43d"
+    },
+    {
+      "name": "truncated.mp4",
+      "size": 3000,
+      "sha256": "b973fb606cf7d7bf674e9219fbfcf439cbcdb4902f2048a9509a2711d2bbf3ff"
+    }
+  ]
+}

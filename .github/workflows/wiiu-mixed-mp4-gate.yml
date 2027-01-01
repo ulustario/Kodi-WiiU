@@ -1,0 +1,36 @@
+name: Wii U mixed MP4 H264 audio48k native decode RPX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-mixed-mp4-gate/**'
+      - '.github/workflows/wiiu-mixed-mp4-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      FFMPEG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build new unified native FFmpeg prefix and mixed decoder RPX
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/mixed-native
+          bash kodi-mixed-mp4-gate/build.sh build/ffmixed-work build/ffmixed-prefix artifacts/mixed-native 2>&1 | tee artifacts/mixed-native/build.log
+      - name: Preserve RPX and exact native build evidence (no new cache)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-mixed-mp4-gate
+          path: artifacts/mixed-native/
+          if-no-files-found: warn
+          retention-days: 7
