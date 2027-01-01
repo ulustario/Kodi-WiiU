@@ -32,8 +32,10 @@ bool gate()
   const std::string invalid("\xff" "A",2);
   if(!CCharsetConverter::ToUtf8("UTF-8",invalid,dst,true)||dst!=invalid)return false;
   if(CCharsetConverter::ToUtf8("UTF8",invalid,dst,true)||!dst.empty()||
-     !CCharsetConverter::ToUtf8("UTF8",invalid,dst,false)||dst!="A")return false;
-  std::puts("KODI_WIIU_CHARSET_STATIC_NEGATIVE original_utf8_fast_path_unvalidated=1 alias_strict_rejected=1 alias_lenient_skipped=1");
+     CCharsetConverter::ToUtf8("UTF8",invalid,dst,false)||!dst.empty())return false;
+  if(CCharsetConverter::ToUtf8("utf-8",invalid,dst,true)||!dst.empty()||
+     !CCharsetConverter::ToUtf8("utf-8",invalid,dst,false)||dst!="A")return false;
+  std::puts("KODI_WIIU_CHARSET_STATIC_NEGATIVE original_utf8_fast_path_unvalidated=1 alias_strict_rejected=1 alias_lenient_skipped=1 unsupported_alias_rejected=1");
   return true;
 }
 }

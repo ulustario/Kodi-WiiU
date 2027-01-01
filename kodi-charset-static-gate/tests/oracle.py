@@ -7,7 +7,7 @@ EXPECTED=[
 PREFIX+"LEGACY cp1252=1 roundtrip=1 empty=1 embedded_nul=1",
 PREFIX+"UTF16 be=1 le=1 lenient_valid=1 original_strict_byte_terminator_rejected=1",
 PREFIX+"WIDE utf16_typed=1 ucs4_typed=1 original_byte_output_extra_nul=1",
-PREFIX+"NEGATIVE original_utf8_fast_path_unvalidated=1 alias_strict_rejected=1 alias_lenient_skipped=1",
+PREFIX+"NEGATIVE original_utf8_fast_path_unvalidated=1 alias_strict_rejected=1 alias_lenient_skipped=1 unsupported_alias_rejected=1",
 PREFIX+"PASS rc=0 (original bounded static conversion)"
 ]
 def classify(text):
