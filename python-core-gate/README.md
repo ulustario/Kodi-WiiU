@@ -1,0 +1,101 @@
+# CPython 3.11.7 offline core viability, Wii U
+
+**Stato:** proof host CPython reale verificata; build/guest Wii U ancora da
+verificare. Questo gate non è Kodi completo, non implementa API `xbmc*`,
+non dipende dal primo launcher UI/video e non abilita connessioni di rete.
+
+## Sorgenti e test riproducibili
+
+- Kodi Omega 21.3 pin `a3a448d26b8d560a65655dab2cd122994dc4e146`;
+  [PYTHON3-VERSION](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/tools/depends/target/python3/PYTHON3-VERSION)
+  fissa Python 3.11.7, SHA512
+  `11e06f2ffe1f66888cb5b4e9f607de815294d6863a77eda6ec6d7c724ef158df9f51881f4a956d4a6fa973c2fb6fd031d495e3496e9b0bb53793fb1cc8434c63`.
+  Archivio ufficiale python.org verificato prima di estrarre; originale LICENSE
+  conservata nelle prove. Nessun binario commerciale incluso.
+- Host interpreter compilato da questo archivio, non Python di sistema;
+  `freeze_probe.py` usa CPython esatto per serializzare codice Python reale di
+  `encodings`, `aliases`, `utf_8`, `ascii`, `latin_1` e solo il nostro probe
+  sintetico. Registra hash SHA256 del sorgente e del marshal per ciascun
+  modulo. Il codice non dipende da file stdlib sul target.
+- `PyImport_FrozenModules`, `PyImport_AppendInittab`, `PyPreInitialize`,
+  `Py_InitializeFromConfig`, `PyImport_ImportModule`, `PyObject_CallNoArgs`,
+  `Py_FinalizeEx` originali. Config isolata, filesystem UTF8, path fittizio
+  e niente site, segnali, script esterni, bytecode, variabili ambiente.
+  Callback C `wiiu_probe.record` è una **sonda sintetica**, non un finto modulo
+  Kodi: due label Unicode in UTF8 6 e 3 byte, due ID locali, ritorni 100/101;
+  tipo sbagliato e UTF8 overlong devono essere respinti. Log e uscita 0
+  richiesti dall'oracolo indipendente; format/ELF non prova esecuzione.
+- `prepare_cross.py` verifica SHA256 esatto dei due file `configure` e
+  `configure.ac`. I due switch originali rifiutano `powerpc-unknown-eabi`:
+  aggiungere solo quel caso con sistema WiiU e CPU reale (MACHDEP wiiu), senza
+  fingere Linux. POSIX viene rilevato dai veri header/linker WUT. `Setup.local`
+  esclude socket, TLS, ctypes e subprocess/multiprocess; dynamic loading
+  disabilitato con `DYNLOADFILE=dynload_stub.o`. I flag `ac_cv_file__dev_ptmx=no`
+  e `ac_cv_file__dev_ptc=no` documentano l'assenza dei device PTY del test;
+  niente macro di funzionalità inventate. CPython 3.11 richiede pthread:
+  qualunque problema di compilazione/link/runtime resta un blocker da
+  risolvere, non una ragione per aggiungere stub POSIX ciechi.
+- Seed fisso `PyConfig.use_hash_seed=1` **solo** per questa sonda isolata, per
+  non dipendere da entropia ancora non provata. Non è casualità sicura e non
+  viene adottato nel launcher/port generale. Nessuna prova di `os.urandom`,
+  certificati, hostname TLS, stream o credenziali; nessuna connessione.
+
+La build nativa usa il container devkitPro già fissato nel repo, configura e
+compila una vera `libpython3.11.a` cross e linka l'RPX con toolchain WiiU.
+Verifica ogni header dell'archivio ELF32/PPC BE, macro effettive dal compilatore,
+MACHDEP, simboli Python effettivamente linkati, assenza dei moduli esclusi,
+map, formato Cafe RPX/WUHB e SHA. Il target usa OSReport/WHBProcInit e
+WHBProcShutdown come i gate precedenti. Non si dichiara successo guest prima
+che un run Cemu (JIT/interpreter) fornisca `KODI_PY_CORE_PASS` e `EXIT rc=0`.
+
+```sh
+bash python-core-gate/build_host.sh \
+ /percorso/PYTHON3-VERSION build/py-host artifacts/py-host
+# Nel container devkitPro pin del workflow:
+bash python-core-gate/build_native.sh \
+ /percorso/PYTHON3-VERSION build/py-native artifacts/py-native
+```
+
+## Requisiti Kodi reali: integrazione successiva, non simulata
+
+1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)
+   inizializza i moduli prima di Python e conserva lo stato principale/GIL;
+   [AddonPythonInvoker.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/AddonPythonInvoker.cpp)
+   registra via `PyImport_ExtendInittab` i veri xbmc, xbmcgui, xbmcplugin,
+   xbmcaddon, xbmcvfs e xbmcdrm. Qui nessuno di questi è sostituito da mock.
+2. [PythonInvoker.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/PythonInvoker.cpp)
+   usa `Py_NewInterpreter`, `PyEval_RestoreThread/ReleaseThread`, LanguageHook,
+   `PyRun_FileExFlags`, `Py_EndInterpreter`; `getAddonModuleDeps` risolve i veri
+   modulo-add-on abilitati via `CServiceBroker::GetAddonMgr`, special:// e
+   dipendenze ricorsive. Prossimo gate dopo core: subinterprete/GIL e TLS
+   thread effettivi WUT, then bootstrap stdlib e VFS locale letto/scritto.
+3. [SWIG CMake](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/swig/CMakeLists.txt)
+   richiede host SWIG 4.2.0 (pin tools/depends), Java e Groovy 4.0.26, Commons
+   Lang 3.17.0, Commons Text 1.13.0; genera i veri wrapper con XML+template.
+   Non basta compilare CPython; serve compilare e linkare i wrapper effettivi,
+   AddonClass/CallbackHandler/LanguageHook, manager ed oggetti GUI/player.
+4. [ModuleXbmcvfs.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/legacy/ModuleXbmcvfs.cpp)
+   e [File.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/legacy/File.cpp)
+   delegano a CFile/CDirectory/CSpecialProtocol e DelayedCallGuard: prova
+   successiva di traduzione special://, percorso profilo privato, file
+   apri/leggi/scrivi/lista, errori e distruzione reale. Nessuna ridirezione
+   indiscriminata di percorsi esterni.
+5. [ModuleXbmcplugin.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/legacy/ModuleXbmcplugin.cpp)
+   usa `CFileItem`, ListItem, CPluginDirectory per `addDirectoryItem(s)`,
+   `endOfDirectory`, `setResolvedUrl`; serve il vero manager di directory,
+   callback e handle. L'add-on sintetico `sample-addon/` è solo un contratto
+   di futura prova locale: XML manifest API 3.0.1, scrittura/lettura/cleanup
+   marker in profilo, una voce e eventuale riproduzione file sintetico fornito
+   dalla harness. Compilato sintatticamente su host, **non eseguito** senza
+   Kodi. Nessuna URL esterna, nessun add-on di terzi.
+6. Host stdlib: JSON, ElementTree/Expat, ZIP/zlib, struct, file e threading
+   effettivi con CPython 3.11.7. SQLite nel mio host build non è disponibile
+   (`_sqlite3` mancante); il gate registra l'assenza oppure esegue un DB
+   in-memory se realmente compilato. Per Wii U: SQLite pin Kodi 3390400
+   (3.39.4), compressione e altri moduli statici da compilare e testare;
+   nessuno di questi è dichiarato funzionante sul target dal core gate.
+
+Il launcher locale UI/video prosegue indipendente: se in futuro richiesto,
+inizializzazione add-on lazy dopo AppSettings (o prima dell'avvio della
+schermata soltanto se verificata), shutdown prima della teardown settings.
+Nessun requisito di attendere l'interprete per riproduzione locale.

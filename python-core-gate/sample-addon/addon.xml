@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="plugin.video.wiiu.offlineprobe" name="Wii U Offline Probe" version="0.0.1" provider-name="Kodi-WiiU contributors">
+  <requires><import addon="xbmc.python" version="3.0.1"/></requires>
+  <extension point="xbmc.python.pluginsource" library="default.py"><provides>video</provides></extension>
+  <extension point="xbmc.addon.metadata"><summary lang="en_GB">Synthetic local-only API test</summary><description lang="en_GB">No network, no commercial media. Requires local generated test file.</description><platform>all</platform><license>GPL-2.0-or-later</license></extension>
+</addon>

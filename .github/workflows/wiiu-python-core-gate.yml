@@ -1,0 +1,76 @@
+name: Wii U Kodi CPython offline core viability
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'python-core-gate/**'
+      - '.github/workflows/wiiu-python-core-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch Kodi exact CPython dependency pin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-python-pin
+          sparse-checkout: |
+            tools/depends/target/python3/PYTHON3-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build exact host CPython and offline embedding probe
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/python-core-host
+          bash python-core-gate/build_host.sh sources/kodi-python-pin/tools/depends/target/python3/PYTHON3-VERSION build/python-core-host artifacts/python-core-host 2>&1 | tee artifacts/python-core-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-python-core-host
+          path: artifacts/python-core-host/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    needs: host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch Kodi exact CPython dependency pin
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-python-pin
+          sparse-checkout: |
+            tools/depends/target/python3/PYTHON3-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build native CPython static interpreter and Wii U RPX
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/python-core-native
+          bash python-core-gate/build_native.sh sources/kodi-python-pin/tools/depends/target/python3/PYTHON3-VERSION build/python-core-native artifacts/python-core-native 2>&1 | tee artifacts/python-core-native/build.log
+      - name: Publish native build evidence or exact blocker
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-python-core-gate
+          path: artifacts/python-core-native/
+          if-no-files-found: warn
+          retention-days: 7
