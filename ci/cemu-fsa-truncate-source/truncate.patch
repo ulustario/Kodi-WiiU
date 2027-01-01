@@ -1,0 +1,254 @@
+--- a/src/Cafe/Filesystem/fsc.cpp
++++ b/src/Cafe/Filesystem/fsc.cpp
+@@ -561,19 +561,18 @@
+ }
+ 
+ // set file length
+-void fsc_setFileLength(FSCVirtualFile* fscFile, uint32 newEndOffset)
+-{
+-	fscEnter();
+-	uint32 fileSize = fsc_getFileSize(fscFile);
+-	if (!fsc_isWritable(fscFile))
+-	{
+-		cemuLog_log(LogType::Force, "TruncateFile called on read-only file");
+-	}
++FSCTruncateResult fsc_setFileLength(FSCVirtualFile* fscFile, uint32 newEndOffset)
++{
++	fscEnter();
++	FSCTruncateResult result;
++	if (!fsc_isFile(fscFile))
++		result = FSCTruncateResult::NotFile;
++	else if (!fsc_isWritable(fscFile))
++		result = FSCTruncateResult::ReadOnly;
+ 	else
+-	{
+-		fscFile->fscSetFileLength((uint64)newEndOffset);
+-	}
+-	fscLeave();
++		result = fscFile->fscSetFileLength(newEndOffset) ? FSCTruncateResult::Ok : FSCTruncateResult::Failed;
++	fscLeave();
++	return result;
+ }
+ 
+ /*
+--- a/src/Cafe/Filesystem/fsc.h
++++ b/src/Cafe/Filesystem/fsc.h
+@@ -141,9 +141,9 @@
+ 		return 0;
+ 	}
+ 
+-	virtual void fscSetFileLength(uint64 endOffset)
+-	{
+-		cemu_assert_unimplemented();
++	virtual bool fscSetFileLength(uint64 endOffset)
++	{
++		return false;
+ 	}
+ 
+ 	virtual bool fscDirNext(FSCDirEntry* dirEntry)
+@@ -186,7 +186,8 @@
+ uint32 fsc_getFileSize(FSCVirtualFile* fscFile);
+ uint32 fsc_getFileSeek(FSCVirtualFile* fscFile);
+ void fsc_setFileSeek(FSCVirtualFile* fscFile, uint32 newSeek);
+-void fsc_setFileLength(FSCVirtualFile* fscFile, uint32 newEndOffset);
++enum class FSCTruncateResult { Ok, NotFile, ReadOnly, Failed };
++FSCTruncateResult fsc_setFileLength(FSCVirtualFile* fscFile, uint32 newEndOffset);
+ bool fsc_isDirectory(FSCVirtualFile* fscFile);
+ bool fsc_isFile(FSCVirtualFile* fscFile);
+ bool fsc_isWritable(FSCVirtualFile* fscFile);
+--- a/src/Cafe/Filesystem/fscDeviceHostFS.cpp
++++ b/src/Cafe/Filesystem/fscDeviceHostFS.cpp
+@@ -79,6 +79,8 @@
+ 		cemu_assert_suspicious();
+ 		return 0;
+ 	}
++	if (m_seek >= m_fileSize)
++		return 0;
+ 	uint32 bytesLeft = (uint32)(m_fileSize - m_seek);
+ 	bytesLeft = std::min(bytesLeft, 0x7FFFFFFFu);
+ 	sint32 bytesToRead = std::min(bytesLeft, size);
+@@ -103,17 +105,21 @@
+ 	return m_seek;
+ }
+ 
+-void FSCVirtualFile_Host::fscSetFileLength(uint64 endOffset)
+-{
+-	if (m_type != FSC_TYPE_FILE)
+-		return;
++bool FSCVirtualFile_Host::fscSetFileLength(uint64 endOffset)
++{
++	if (m_type != FSC_TYPE_FILE || !m_isWritable)
++		return false;
+ 	m_fs->SetPosition(endOffset);
+-	bool r = m_fs->SetEndOfFile();
+-	m_seek = std::min(m_seek, endOffset);
+-	m_fileSize = m_seek;
++	if (!m_fs->SetEndOfFile())
++	{
++		m_fs->SetPosition(m_seek);
++		cemuLog_log(LogType::Force, "fscSetFileLength: Failed to set size to 0x{:x}", endOffset);
++		return false;
++	}
++	m_fileSize = endOffset;
++	// A successful truncate does not change the existing file cursor.
+ 	m_fs->SetPosition(m_seek);
+-	if (!r)
+-		cemuLog_log(LogType::Force, "fscSetFileLength: Failed to set size to 0x{:x}", endOffset);
++	return true;
+ }
+ 
+ bool FSCVirtualFile_Host::fscDirNext(FSCDirEntry* dirEntry)
+--- a/src/Cafe/Filesystem/fscDeviceHostFS.h
++++ b/src/Cafe/Filesystem/fscDeviceHostFS.h
+@@ -15,7 +15,7 @@
+ 	uint32 fscReadData(void* buffer, uint32 size) override;
+ 	void fscSetSeek(uint64 seek) override;
+ 	uint64 fscGetSeek() override;
+-	void fscSetFileLength(uint64 endOffset) override;
++	bool fscSetFileLength(uint64 endOffset) override;
+ 	bool fscDirNext(FSCDirEntry* dirEntry) override;
+ 
+ private:
+--- a/src/Cafe/Filesystem/fscDeviceWuhb.cpp
++++ b/src/Cafe/Filesystem/fscDeviceWuhb.cpp
+@@ -60,9 +60,9 @@
+ 			return 0;
+ 		return m_seek;
+ 	}
+-	void fscSetFileLength(uint64 endOffset) override
++	bool fscSetFileLength(uint64 endOffset) override
+ 	{
+-		cemu_assert_error();
++		return false;
+ 	}
+ 	bool fscDirNext(FSCDirEntry* dirEntry) override
+ 	{
+--- a/src/Cafe/IOSU/fsa/iosu_fsa.cpp
++++ b/src/Cafe/IOSU/fsa/iosu_fsa.cpp
+@@ -627,8 +627,14 @@
+ 			FSCVirtualFile* fscFile = sFileHandleTable.GetByHandle(fileHandle);
+ 			if (!fscFile)
+ 				return FSA_RESULT::INVALID_FILE_HANDLE;
+-			fsc_setFileLength(fscFile, fsc_getFileSeek(fscFile));
+-			return FSA_RESULT::OK;
++			switch (fsc_setFileLength(fscFile, fsc_getFileSeek(fscFile)))
++			{
++			case FSCTruncateResult::Ok: return FSA_RESULT::OK;
++			case FSCTruncateResult::NotFile: return FSA_RESULT::NOT_FILE;
++			case FSCTruncateResult::ReadOnly: return FSA_RESULT::PERMISSION_ERROR;
++			case FSCTruncateResult::Failed: return FSA_RESULT::FATAL_ERROR;
++			}
++			return FSA_RESULT::FATAL_ERROR;
+ 		}
+ 
+ 		FSA_RESULT FSAProcessCmd_isEof(FSAClient* client, FSAShimBuffer* shimBuffer)
+--- a/src/Common/unix/FileStream_unix.cpp
++++ b/src/Common/unix/FileStream_unix.cpp
+@@ -1,5 +1,9 @@
+ #include "Common/unix/FileStream_unix.h"
+ #include <cstdarg>
++#if defined(__linux__) && defined(__GLIBCXX__)
++#include <unistd.h>
++#include <limits>
++#endif
+ 
+ fs::path findPathCI(const fs::path& path)
+ {
+@@ -103,9 +107,27 @@
+ 
+ bool FileStream::SetEndOfFile()
+ {
+-	assert_dbg();
+-	return true;
+-	//return ::SetEndOfFile(m_hFile) != 0;
++#if defined(__linux__) && defined(__GLIBCXX__)
++	if (!m_isValid || !m_isWritable || !m_fileStream.good())
++		return false;
++	const auto pos = m_prevOperationWasWrite ? m_fileStream.tellp() : m_fileStream.tellg();
++	if (pos < 0 || static_cast<uint64>(pos) > static_cast<uint64>(std::numeric_limits<off_t>::max()))
++		return false;
++	// Flush pending output and discard any read lookahead before mutating
++	// the same open file. No pathname reopen or replacement is involved.
++	if (m_fileBuffer.pubsync() != 0)
++		return false;
++	if (m_prevOperationWasWrite)
++		m_fileStream.seekp(pos);
++	else
++		m_fileStream.seekg(pos);
++	if (!m_fileStream.good())
++		return false;
++	return ::ftruncate(m_fileBuffer.fd(), static_cast<off_t>(pos)) == 0;
++#else
++	// Other Unix stream providers do not yet expose an owned descriptor.
++	return false;
++#endif
+ }
+ 
+ void FileStream::extract(std::vector<uint8>& data)
+@@ -202,7 +224,11 @@
+ {
+ 	if (m_isValid)
+ 	{
++#if defined(__linux__) && defined(__GLIBCXX__)
++		m_fileBuffer.close();
++#else
+ 		m_fileStream.close();
++#endif
+ 	}
+ 	//	CloseHandle(m_hFile);
+ }
+@@ -210,6 +236,20 @@
+ FileStream::FileStream(const fs::path& path, bool isOpen, bool isWriteable)
+ {
+ 	fs::path CIPath = findPathCI(path);
++#if defined(__linux__) && defined(__GLIBCXX__)
++	m_isWritable = !isOpen || isWriteable;
++	auto mode = std::ios_base::in | std::ios_base::binary;
++	if (m_isWritable)
++		mode |= std::ios_base::out;
++	if (!isOpen)
++		mode |= std::ios_base::trunc;
++	m_isValid = m_fileBuffer.open(CIPath, mode) != nullptr;
++	if (m_isValid && fs::is_directory(path))
++	{
++		m_isValid = false;
++		m_fileBuffer.close();
++	}
++#else
+ 	if (isOpen)
+ 	{
+ 		m_fileStream.open(CIPath, isWriteable ? (std::ios_base::in | std::ios_base::out | std::ios_base::binary) : (std::ios_base::in | std::ios_base::binary));
+@@ -225,6 +265,7 @@
+ 		m_isValid = false;
+ 		m_fileStream.close();
+ 	}
++#endif
+ }
+ 
+ void FileStream::SyncReadWriteSeek(bool nextOpIsWrite)
+--- a/src/Common/unix/FileStream_unix.h
++++ b/src/Common/unix/FileStream_unix.h
+@@ -1,5 +1,8 @@
+ #pragma once
+ #include "Common/precompiled.h"
++#if defined(__linux__) && defined(__GLIBCXX__)
++#include <ext/stdio_filebuf.h>
++#endif
+ 
+ class FileStream
+ {
+@@ -50,7 +53,14 @@
+ 	FileStream(const fs::path& path, bool isOpen, bool isWriteable);
+ 
+ 	bool m_isValid{};
++#if defined(__linux__) && defined(__GLIBCXX__)
++	// The filebuf owns exactly the descriptor opened by the original path.
++	__gnu_cxx::stdio_filebuf<char> m_fileBuffer;
++	std::iostream m_fileStream{&m_fileBuffer};
++	bool m_isWritable{false};
++#else
+ 	std::fstream m_fileStream;
++#endif
+ 	bool m_prevOperationWasWrite{false};
+ 
+ };
