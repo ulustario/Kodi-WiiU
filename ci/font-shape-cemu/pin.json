@@ -1,0 +1,28 @@
+{
+  "source": "b841e7beb2c809ef5c90d5f062e015b5ec3dd281",
+  "hashes": {
+    "FREETYPE2-VERSION": "e98df4c066b603cf66859ddb4f84e77062ff126dcf7eca76f393eecfea92d26b",
+    "HARFBUZZ-VERSION": "204ba74d6d0962e1bc2e53568afed0fbc5c5dd70dc226cae834dfad868411b0e",
+    "SHA256SUMS": "1dd9e92fad4883cf5b56155dbebf04395646d93e2957ddcda90b3bd1be6c1797",
+    "diagnostic.ttf": "b2fec0e0bf5c2509d1a263ce654394478ef4cef8e0ab96ef501572a31f0d1b81",
+    "elf-format.txt": "613d3f7dcc1a7ad6fed4d2aa7f39abeb4ed2cc4755fb43e322339a8babe2d4e8",
+    "elf-symbols.txt": "8cbb762fe26ee79149ce4cc1fa8bfe5d8f0e269ad2a4d2fc5aa1c7c6e2736c6e",
+    "font-host.log": "91b8afc43219767a6a58dcb567276fcbb7982cc07a69cc8f1bfd3d1337e6073d",
+    "ft-link-proof.txt": "05ca1874b01fc84035c327ead823302f5d2db36ace0f55a130d11a5041fcfbd3",
+    "installed.sha256": "3d3ce80b53d92cc72935c79c7987442fbcc15d1611f87dda0c912b4408de7451",
+    "kodi-font-shape-native.map": "f33538f434ee8cbd48a71463c24eb2842dfee1a089ee64b867780a53bc47a31d",
+    "kodi-font-shape-native.rpx": "a44af514fbf1a3f7c7ffa527a8704fafb3b289bac70544c6d46152f2e0e6f234",
+    "licenses/FTL.TXT": "08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1",
+    "licenses/GPLv2.TXT": "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18",
+    "licenses/HarfBuzz-COPYING": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+    "native-prefix-identity.txt": "6993ced79aefdee986d3c23a504235649a86ca6e8c0c4107cf399675144d6550",
+    "native-prefix.tar.gz": "63f7d1bd1c1f4916ae876905e0037325fd4096b3fab2f19fb1220976e4567de0",
+    "native-source-proof.txt": "45af823eab5f6d2ab534e4c497274ef83845d7290c71769248cfab56a998bea7",
+    "source-commit.txt": "9b353bdedb1cbb5e2349632958da784a29b0bab8667148ebf871fea685e48c83",
+    "source-proof.txt": "52b83d228a3068b527cc4459fdbfa1cce8b26a38430af7e6b1f8f40bc5f37b1f",
+    "target-archive-headers.txt": "262f4f8b9e75c5149fcf0d72bb6e75d9d98005fe83b5ba70d48e4cd44f6a592b"
+  },
+  "rpx_size": 1072785,
+  "title": "ffffffff6e3b3d1d",
+  "prefix_files": 94
+}
