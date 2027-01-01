@@ -20,7 +20,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: |
+      - shell: bash
+        run: |
           set -o pipefail
           mkdir -p artifacts/cr-native
           bash gate-cr-preserve/build.sh build/cr-native artifacts/cr-native 2>&1 | tee artifacts/cr-native/build.log
