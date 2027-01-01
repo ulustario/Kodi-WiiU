@@ -1,0 +1,52 @@
+name: Wii U Kodi original CDVDStreamInfo hint ownership host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-streaminfo-gate/**'
+      - '.github/workflows/wiiu-kodi-streaminfo-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi CDVDStreamInfo and dependency pins
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-settings
+          sparse-checkout: |
+            xbmc/cores/FFmpeg.h
+            xbmc/cores/FFmpeg.cpp
+            xbmc/cores/VideoPlayer/DVDStreamInfo.h
+            xbmc/cores/VideoPlayer/DVDStreamInfo.cpp
+            xbmc/cores/VideoPlayer/DVDDemuxers/DVDDemux.h
+            xbmc/cores/VideoPlayer/Interface/StreamInfo.h
+            xbmc/cores/VideoPlayer/Interface/DemuxCrypto.h
+            tools/depends/target/ffmpeg/FFMPEG-VERSION
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build and execute exact original CDVDStreamInfo on host
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/streaminfo-host
+          bash kodi-streaminfo-gate/build_host.sh sources/kodi-settings build/streaminfo-host-work artifacts/streaminfo-host 2>&1 | tee artifacts/streaminfo-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-streaminfo-host
+          path: artifacts/streaminfo-host/
+          if-no-files-found: warn
+          retention-days: 7
