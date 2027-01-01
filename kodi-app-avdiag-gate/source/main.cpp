@@ -73,7 +73,7 @@ class Diagnostic {
   const unsigned i=f.index;
   GLint preProgram=0,preVao=0,preFbo=0;glGetIntegerv(GL_CURRENT_PROGRAM,&preProgram);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&preVao);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&preFbo);
   const GLenum preGl=glGetError();OSReport("KODI_AVDIAG_STATE session=%u index=%u phase=before program=%u vao=%u fbo=%u gl=%x\n",session,i,unsigned(preProgram),unsigned(preVao),unsigned(preFbo),unsigned(preGl));
-  if(preGl!=GL_NO_ERROR)return PresentDecision::Failed;
+  if(preGl!=GL_NO_ERROR||preProgram||preFbo)return PresentDecision::Failed;
   if(!video.Present(f,menu.Framebuffer(),Display::Width,Display::Height)){OSReport("KODI_AVDIAG_STAGE_FAIL session=%u index=%u stage=render\n",session,i);return PresentDecision::Failed;}
   GLint postProgram=0,postVao=0,postFbo=0;glGetIntegerv(GL_CURRENT_PROGRAM,&postProgram);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&postVao);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&postFbo);
   const GLenum postGl=glGetError();OSReport("KODI_AVDIAG_STATE session=%u index=%u phase=after program=%u vao=%u fbo=%u gl=%x\n",session,i,unsigned(postProgram),unsigned(postVao),unsigned(postFbo),unsigned(postGl));
@@ -85,7 +85,17 @@ class Diagnostic {
   glReadPixels(0,0,Display::Width,Display::Height,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
   const unsigned error=kodi_video_present::PixelError(f,rgba.data(),Display::Width,Display::Height);
   const GLenum gl=glGetError();
-  if(gl!=GL_NO_ERROR||error>3){OSReport("KODI_AVDIAG_STAGE_FAIL session=%u index=%u stage=pixels max=%u gl=%x\n",session,i,error,unsigned(gl));return PresentDecision::Failed;}
+  // Ripristina la coppia read/draw FBO originale del presenter dopo la lettura.
+  // Non disegna, non presenta e non cambia i pixel o il clock AX.
+  glBindFramebuffer(GL_FRAMEBUFFER,0);
+  GLint restoredDraw=-1,restoredRead=-1;
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&restoredDraw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&restoredRead);
+  const GLenum restoreGl=glGetError();
+  OSReport("KODI_AVDIAG_READBACK_RESTORE session=%u index=%u draw=%u read=%u gl=%x\n",session,i,unsigned(restoredDraw),unsigned(restoredRead),unsigned(restoreGl));
+  if(gl!=GL_NO_ERROR||error>3||restoreGl!=GL_NO_ERROR||restoredDraw||restoredRead){
+   const bool stale=i&&rgba==retained[i-1];
+   OSReport("KODI_AVDIAG_STAGE_FAIL session=%u index=%u stage=pixels max=%u gl=%x previous_exact=%u restore_gl=%x\n",session,i,error,unsigned(gl),unsigned(stale),unsigned(restoreGl));return PresentDecision::Failed;
+  }
   // Nessuna presentazione prima di AX: conserva solo il risultato reale verificato.
   crc[i]={f.crc[0],f.crc[1],f.crc[2]};++rendered;
   OSReport("KODI_AVDIAG_PIXELS session=%u index=%u pixels=%u max_error=%u texture=%u\n",session,i,unsigned(Display::Width*Display::Height),error,originalTexture);
