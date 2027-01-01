@@ -1,0 +1,73 @@
+name: Kodi original AE sink factory host-only PCM ownership
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-aefactory-host-gate/**'
+      - '.github/workflows/wiiu-kodi-aefactory-host.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi audio factory interface and original helpers
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-aefactory
+          sparse-checkout: |
+            xbmc/cores/AudioEngine/AESinkFactory.cpp
+            xbmc/cores/AudioEngine/AESinkFactory.h
+            xbmc/cores/AudioEngine/Interfaces/AE.h
+            xbmc/cores/AudioEngine/Interfaces/AESink.h
+            xbmc/cores/AudioEngine/Utils/AEAudioFormat.h
+            xbmc/cores/AudioEngine/Utils/AEChannelData.h
+            xbmc/cores/AudioEngine/Utils/AEChannelInfo.cpp
+            xbmc/cores/AudioEngine/Utils/AEChannelInfo.h
+            xbmc/cores/AudioEngine/Utils/AEDeviceInfo.cpp
+            xbmc/cores/AudioEngine/Utils/AEDeviceInfo.h
+            xbmc/cores/AudioEngine/Utils/AEPackIEC61937.h
+            xbmc/cores/AudioEngine/Utils/AEStreamInfo.h
+            xbmc/cores/AudioEngine/Utils/AEUtil.cpp
+            xbmc/cores/AudioEngine/Utils/AEUtil.h
+            xbmc/platform/posix/PlatformDefs.h
+            xbmc/ServiceBroker.cpp
+            xbmc/ServiceBroker.h
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/TimeUtils.cpp
+            xbmc/utils/TimeUtils.h
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/utils/logtypes.h
+            xbmc/commons/ilog.h
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Execute actual original factory and bounded host memory sink
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/aefactory-host
+          bash kodi-aefactory-host-gate/build_host.sh sources/kodi-aefactory build/aefactory-host-work artifacts/aefactory-host 2>&1 | tee artifacts/aefactory-host/build.log
+      - name: Publish only host source proof and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-aefactory-host
+          path: artifacts/aefactory-host/
+          if-no-files-found: warn
+          retention-days: 7
