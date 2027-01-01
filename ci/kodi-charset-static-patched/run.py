@@ -77,11 +77,16 @@ def classify_guest(log):
         raw.append(value)
         if value==oracle.EXPECTED[-1]:terminal.append(i)
     ok,markers=oracle.classify("\n".join(raw))
-    errors=[x.split("ERROR <general>: ",1)[1] for x in raw if "ERROR <general>: " in x]
+    # Il logger spdlog/console Wii U usa il livello minuscolo; il payload resta esatto.
+    def error_payload(x):
+        token="error <general>: "
+        start=x.lower().find(token)
+        return x[start+len(token):] if start>=0 else None
+    errors=[error_payload(x) for x in raw if error_payload(x) is not None]
     payload='customConvert: iconv_open() for "UTF8" -> "UTF-8" failed, errno = 22 (Invalid argument)'
-    ordered=[x for x in raw if x.startswith(oracle.PREFIX) or "ERROR <general>: " in x]
+    ordered=[x for x in raw if x.startswith(oracle.PREFIX) or error_payload(x) is not None]
     expected=oracle.EXPECTED[:3]+[payload,payload]+oracle.EXPECTED[3:]
-    ordered=[x.split("ERROR <general>: ",1)[1] if "ERROR <general>: " in x else x for x in ordered]
+    ordered=[error_payload(x) if error_payload(x) is not None else x for x in ordered]
     ok=ok and errors==[payload,payload] and ordered==expected
     ok=ok and len(terminal)==1 and len(exits)==1 and exits[0][0]>terminal[0] and exits[0][1].endswith("coreinit.exit(0)")
     return {"ok":ok,"markers":markers,"errors":errors,"guest_exit":[x[1] for x in exits]}
@@ -92,6 +97,8 @@ def self_test():
     expected=oracle.EXPECTED[:3]+[error,error]+oracle.EXPECTED[3:]
     def log(lines):return "\n".join("[OSConsole] "+x for x in lines)+"\nThe title terminated the process by calling coreinit.exit(0)"
     assert classify_guest(log(expected))["ok"]
+    assert classify_guest(log(expected).replace("ERROR <general>: ","error <general>: "))["ok"]
+    assert not classify_guest(log(expected).replace("errno = 22","errno = 23"))["ok"]
     assert not classify_guest(log(expected).replace("exit(0)","exit(1)"))["ok"]
     assert not classify_guest(log(expected).split("The title terminated")[0])["ok"]
     for i in range(len(expected)):
