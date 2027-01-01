@@ -14,12 +14,12 @@ import launcher
 from install_runtime_deps import SONAMES,INDEX_SHA
 spec=importlib.util.spec_from_file_location("ax_oracle",CI.parent/"kodi-ax-pcm-gate/verify_guest.py")
 oracle=importlib.util.module_from_spec(spec);spec.loader.exec_module(oracle)
-SOURCE="5ab131732727360b8d224c14a3fa2b6db8588f6b"
-BUILD_RUN=53136894923
-ARTIFACT_ID=18401020712
-ZIP_SHA="f1a26dbb11a4dac4ab52685ed30021d55b9f711c1bbf78907a8d1bfb25db6f67"
-RPX_SHA="b01d29d7acca66a91ae6d4887c46bec620a868e36e256877bb035ae99ce0fae3"
-RPX_SIZE=87553
+SOURCE="6241296a1283c8e1be8f0d59dbc3566718eb8815"
+BUILD_RUN=53137510992
+ARTIFACT_ID=18400796782
+ZIP_SHA="2a0e7d6f1cd724ee842cbb107698fb7c2319f0558260d2a40b5a0ed753af7bc4"
+RPX_SHA="f5aac6fc46238555972b784daa55b17337c616e2e1a82647aaf949d85ff6b602"
+RPX_SIZE=87543
 PROVIDER_RUN=52970184854
 PROVIDER_SOURCE="65b843537e458d2c490b1358cc0a4e088ce6e811"
 PROVIDER_ARTIFACT=18332008992
@@ -27,14 +27,14 @@ PROVIDER_ZIP="6b74474614d3ebbb1a0b856f717fefca0108df96f40dee864b1e4ace0a91cae3"
 PACKAGE_SHA="0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8"
 PACKAGE_MANIFEST="4251bc0743846a40ee7d61900ee8ca5d25650bb3ed1075704e77ea4a6372e620"
 HASHES={
-  "SHA256SUMS": "747835a25fe886fb04106f74ab8897f60f66fda3ab51838e08d981c7dd9d1d36",
-  "ax-pcm.map": "51ad9e4564dde3491f0b97b49d17feec2bb4ecf057d819db5271d0c8588eb4d1",
-  "build.log": "045a8ee6f6dd7a64e920af27a90ad3eb89d6ee22bec27d1f8190902811c61be3",
-  "elf-nm.txt": "b4404b7f5bff6dd1d0a16155188e5b9068dd3b148e98fbf13b81ca8040dd64ad",
-  "elf-readelf.txt": "734a56e79b1e6a241cc200ee8e9000fa0242922aad8a7af32a1b0a2f87eb37aa",
+  "SHA256SUMS": "2c49378c078649e73dede33d2d61d7c6505c2893b460d6aa1fcf62cb680540e5",
+  "ax-pcm.map": "bdb7994dc857fb7bda7186603c659aa0b87ef1573dafe4fd044ecdae3e4c142f",
+  "build.log": "8e66c7d007058c701e44aab5958a3f3f127fd180aaf7075584ce27d297eadea8",
+  "elf-nm.txt": "92c5c8e96f462d0649a39d637361b5fb72731bd91a67e787e456a20e6bb2694d",
+  "elf-readelf.txt": "be4d059a0404ece76eb73ed502dfd912019a14360d9efc13a8397e56fef25546",
   "host.txt": "9fac5f1b9be34148cbf1f7eb3b4867054f25cf785d4d343fd1be41d0b18fe1cc",
-  "kodi-wiiu-ax-pcm.rpx": "b01d29d7acca66a91ae6d4887c46bec620a868e36e256877bb035ae99ce0fae3",
-  "source-toolchain.txt": "dce402babde78b0dea0e321efd24427ee3797a5c3a540d5718616cae31de0af4"
+  "kodi-wiiu-ax-pcm.rpx": "f5aac6fc46238555972b784daa55b17337c616e2e1a82647aaf949d85ff6b602",
+  "source-toolchain.txt": "32afbb3ead112919af10d2b7adc3aa908fea0969facee5a63f2ec141dab72137"
 }
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def verify_run(run,artifacts,run_id,source,artifact_id,name,zip_sha):

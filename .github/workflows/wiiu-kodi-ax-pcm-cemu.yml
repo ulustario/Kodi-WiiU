@@ -18,8 +18,8 @@ jobs:
       matrix:
         mode: [jit, interp]
     env:
-      BUILD_RUN: '53136894923'
-      ARTIFACT_ID: '18401020712'
+      BUILD_RUN: '53137510992'
+      ARTIFACT_ID: '18400796782'
       PATCHED_RUN: '52970184854'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
