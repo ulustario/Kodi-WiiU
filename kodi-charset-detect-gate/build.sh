@@ -39,10 +39,15 @@ cp "$work/gate/kodi-charset-detect-gate.map" "$out/"
 (cd "$out" && sha256sum kodi-wiiu-charset-detect-gate.rpx kodi-wiiu-charset-detect-gate.wuhb > SHA256SUMS)
 printf '%s\n' "$head" > "$out/source-commit.txt"
 "${DEVKITPPC}/bin/powerpc-eabi-nm" -C "${output_files[0]}" > "$out/linked-symbols.txt"
-for symbol in 'CServiceBroker::CreateLogging()' 'CServiceBroker::DestroyLogging()' 'CServiceBroker::GetLogging()' \
-    'IPlatformLog::CreatePlatformLog()' 'CCharsetConverter::ToUtf8(' 'CCharsetConverter::utf8To(' 'CCharsetDetection::GetBomEncoding' 'CCharsetDetection::DetectXmlEncoding(' 'CCharsetDetection::GetXmlEncodingFromDeclaration(' libiconv_open libiconv_close _libiconv_version; do
+for symbol in 'CServiceBroker::CreateLogging()' 'CServiceBroker::DestroyLogging()' \
+    'IPlatformLog::CreatePlatformLog()' 'CCharsetConverter::ToUtf8(' 'CCharsetConverter::utf8To(' 'CCharsetDetection::GetBomEncoding' 'CCharsetDetection::DetectXmlEncoding(' 'CCharsetDetection::GetXmlEncodingFromDeclaration(' libiconv_open libiconv libiconv_close _libiconv_version; do
     grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null
 done
+# Il compilatore puo incorporare GetLogging nei corpi CLog; prova la sezione
+# originale scartata dal linker quando manca il simbolo out-of-line.
+if ! grep -F 'CServiceBroker::GetLogging()' "$out/linked-symbols.txt" >/dev/null; then
+    awk '/[.]text[.]_ZN14CServiceBroker10GetLoggingEv$/{getline; if($1=="0x00000000"&&$3~/kodi_clog_original[.]o$/) ok=1} END{exit !ok}' "$out/kodi-charset-detect-gate.map"
+fi
 if grep -E 'CreateUUID|g_charsetConverter|CCharsetConverter::CCharsetConverter\(' "$out/linked-symbols.txt"; then
     echo "Servizio globale non supportato e' stato collegato";exit 1
 fi
