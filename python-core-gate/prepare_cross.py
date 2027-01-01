@@ -22,6 +22,59 @@ def patch(text):
     return text
 
 
+# These four stock PY_CHECK_FUNC calls tested only a declaration, not a
+# definition. Native CI proved the declarations exist but the final linker
+# cannot resolve them. Probe the actual link, never force a cache result.
+LINK_PROBED_OS_APIS = ('chroot', 'fchdir', 'fdatasync', 'setgroups')
+
+
+def patch_link_checks(text, generated):
+    if generated:
+        for name in LINK_PROBED_OS_APIS:
+            first = f'if ${{ac_cv_func_{name}+:}} false; then :'
+            last = f'result: $ac_cv_func_{name}'
+            if text.count(first) != 1 or text.count(last) != 1:
+                raise ValueError(f'Unexpected CPython 3.11.7 {name} probe')
+            begin = text.index(first)
+            end = text.index(last, begin)
+            block = text[begin:end]
+            edits = (
+                (f'void *x={name}', f'void *volatile x=(void *){name}; return x == 0'),
+                ('if ac_fn_c_try_compile "$LINENO"; then :', 'if ac_fn_c_try_link "$LINENO"; then :'),
+                ('rm -f core conftest.err conftest.$ac_objext conftest.$ac_ext',
+                 'rm -f core conftest.err conftest.$ac_objext ' + chr(92) + '\n    conftest$ac_exeext conftest.$ac_ext'),
+            )
+            for old, new in edits:
+                if block.count(old) != 1:
+                    raise ValueError(f'Unexpected CPython 3.11.7 {name} probe body')
+                block = block.replace(old, new, 1)
+            text = text[:begin] + block + text[end:]
+    else:
+        first = 'dnl PY_CHECK_FUNC(FUNCTION, [INCLUDES], [AC_DEFINE-VAR])\nAC_DEFUN([PY_CHECK_FUNC],'
+        last = '# For some functions, having a definition is not sufficient, since'
+        # The second definition is the one adjacent to the four OS API probes.
+        if text.count(first) != 2 or text.count(last) != 1:
+            raise ValueError('Unexpected CPython 3.11.7 PY_CHECK_FUNC definition')
+        begin = text.rindex(first)
+        end = text.index(last, begin)
+        macro = text[begin:end]
+        edits = (('PY_CHECK_FUNC', 'PY_CHECK_LINK_FUNC'),
+                 ('AC_COMPILE_IFELSE', 'AC_LINK_IFELSE'),
+                 ('void *x=$1', 'void *volatile x=(void *)$1; return x == 0'))
+        for old, new in edits:
+            expected = 2 if old == 'PY_CHECK_FUNC' else 1
+            if macro.count(old) != expected:
+                raise ValueError('Unexpected stock function macro body')
+            macro = macro.replace(old, new)
+        text = text[:end] + macro + text[end:]
+        for name in LINK_PROBED_OS_APIS:
+            old = f'PY_CHECK_FUNC([{name}],'
+            if text.count(old) != 1:
+                raise ValueError(f'Unexpected source call for {name}')
+            text = text.replace(old, f'PY_CHECK_LINK_FUNC([{name}],', 1)
+    return text
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('source', type=Path)
@@ -36,7 +89,7 @@ def main():
         path = a.source / name
         before = path.read_bytes()
         if sha(before) != expected: raise ValueError('Wrong source hash ' + name)
-        after = patch(before.decode()).encode()
+        after = patch_link_checks(patch(before.decode()), name == 'configure').encode()
         path.write_bytes(after)
         proofs += [f'{name} original_sha256={sha(before)} staged_sha256={sha(after)}']
     # devkitPPC newlib (strict C11) exposes ssize_t but not the POSIX

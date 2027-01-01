@@ -92,6 +92,22 @@ Un test C11 con la configurazione originale del target verifica compilazione
 valori o comportamento, e non promette ancora la correttezza dell'orologio
 su hardware.
 
+### Quarto blocco: reale disponibilità dei simboli POSIX
+
+Il test nativo ha ora completato l'archivio CPython, 145 oggetti ELF32 PPC
+big-endian; anche il link ABI timezone è passato. Il link finale RPX ha
+rilevato quattro API (`chroot`, `fchdir`, `fdatasync`, `setgroups`) dichiarate
+negli header ma prive di definizione nel linker del target. Il `config.log`
+mostra che CPython originale usa `PY_CHECK_FUNC`, un controllo di sola
+compilazione: la dichiarazione basta a produrre un falso positivo.
+
+Per le sole quattro API il controllo staged di `configure` e il
+corrispondente sorgente `configure.ac` usano il collegamento effettivo di
+un puntatore volatile alla funzione. Se il simbolo è realmente disponibile
+il test passa; altrimenti il consueto meccanismo Autoconf disabilita quella
+API. Non si introduce alcuna implementazione fittizia, né si forza l'esito
+del cache, né si cambia la disponibilità delle altre funzioni.
+
 ## Requisiti Kodi reali: integrazione successiva, non simulata
 
 1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)
