@@ -1,0 +1,109 @@
+name: Wii U CPython allocator diagnostic on verified Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-python-alloc-cemu.yml'
+      - 'ci/kodi-python-alloc-cemu/gate.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: jit
+            seconds: 180
+          - mode: interp
+            seconds: 600
+    env:
+      NATIVE_RUN: '53143720756'
+      NATIVE_ARTIFACT: '18403577351'
+      NATIVE_DIGEST: 'sha256:bb6734180a53ead2d2653158122a178092f3ac4f4dba2c286d481b80829c00ae'
+      NATIVE_SHA: '0f2ada4dcefb5901c43f916dc396df2c41332500'
+      HOST_ARTIFACT: '18403605859'
+      HOST_DIGEST: 'sha256:fec293840d459970d82757d5d096a300bd851d13379566dcaf878a24f33d9a81'
+      PROBE_RUN: '52970184854'
+      PROBE_SHA: '65b843537e458d2c490b1358cc0a4e088ce6e811'
+      CEMU_SHA: '0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8'
+      MANIFEST_SHA: '4251bc0743846a40ee7d61900ee8ca5d25650bb3ed1075704e77ea4a6372e620'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed immutable original CPython build and verified provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/python-core-guest
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROBE_RUN" | tee artifacts/python-core-guest/provider-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["PROBE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROBE_RUN/jobs" | tee artifacts/python-core-guest/provider-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert all(a.get(k)=="success" for k in ("build","emulator (jit)","emulator (interp)"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | tee artifacts/python-core-guest/native-run.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/jobs" | tee artifacts/python-core-guest/native-jobs.json | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert a.get("host")=="success" and a.get("native")=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | tee artifacts/python-core-guest/native-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$HOST_ARTIFACT" | tee artifacts/python-core-guest/host-artifact.json | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["HOST_DIGEST"] and not j["expired"]'
+          python3 -B ci/kodi-python-alloc-cemu/gate.py --self-test
+      - name: Restore exact verified Cemu package only
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-patched
+          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-05ea2a5648d5633aa36b0a9be37ce100f49ea78168539a0eafa5728b933e927b
+      - name: Recover immutable original provider if cache missed
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-experiment-package
+          path: ${{ runner.temp }}/cemu-patched
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROBE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact native interpreter RPX without rebuild
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-python-core-gate
+          path: ${{ runner.temp }}/python-core-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact successful host evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-python-core-host
+          path: ${{ runner.temp }}/python-core-host
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify provider and install actual runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-patched/verify_package.py "$RUNNER_TEMP/cemu-patched"
+          chmod 755 "$RUNNER_TEMP/cemu-patched/Cemu"
+          python3 -B ci/cemu-verified-runtime/install_runtime_deps.py --package "$RUNNER_TEMP/cemu-patched" --output artifacts/python-core-guest
+          python3 -B ci/kodi-python-alloc-cemu/gate.py --verify-only --artifact "$RUNNER_TEMP/python-core-native" --host "$RUNNER_TEMP/python-core-host"
+      - name: Execute exact CPython diagnostic, preserve allocator trace and explicit guest exit
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/kodi-python-alloc-cemu/gate.py --package "$RUNNER_TEMP/cemu-patched" \
+            --artifact "$RUNNER_TEMP/python-core-native" --host "$RUNNER_TEMP/python-core-host" \
+            --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA" --mode "${{ matrix.mode }}" \
+            --seconds "${{ matrix.seconds }}" --output artifacts/python-core-guest
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-python-alloc-cemu-${{ matrix.mode }}
+          path: artifacts/python-core-guest/
+          if-no-files-found: warn
+          retention-days: 7
