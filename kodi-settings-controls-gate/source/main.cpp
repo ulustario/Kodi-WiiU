@@ -12,6 +12,19 @@
 #include <map>
 #include <string>
 #include <vector>
+#if defined(__WIIU__)
+#include <coreinit/debug.h>
+#include <whb/proc.h>
+static_assert(sizeof(void*)==4,"PPC32");
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
+#error "Wii U big endian"
+#endif
+#define REPORT OSReport
+#define SAY(s) OSReport("%s\n",s)
+#else
+#define REPORT std::printf
+#define SAY(s) std::puts(s)
+#endif
 
 namespace {
 struct Creator final: CSettingControlCreator {};
@@ -30,7 +43,7 @@ bool control_gate(Creator& creator)
         if(!c||c->GetType()!=type)return false;
     }
     if(creator.CreateControl("unsupported")||!creator.CreateControl("SPINNER"))return false;
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_CREATE types=10 casefold=1 unsupported=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_CREATE types=10 casefold=1 unsupported=1");
     TiXmlDocument doc;
     doc.Parse(R"xml(<controls>
       <control type="edit" format="STRING" delayed="true"><hidden>true</hidden><verifynew>true</verifynew><heading>42</heading></control>
@@ -60,11 +73,11 @@ bool control_gate(Creator& creator)
        !button||!button->CloseDialog()||!button->HideValue()||button->GetActionData()!="a&b"||
        !list||!list->CanMultiSelect()||list->GetAddButtonLabel()!=99||
        !title||!title->IsSeparatorHidden()||title->IsSeparatorBelowLabel())return false;
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_METADATA edit=1 slider=1 range=1 button=1 list=1 title=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_METADATA edit=1 slider=1 range=1 button=1 list=1 title=1");
     TiXmlDocument bad1,bad2;bad1.Parse("<control format=\"bogus\"/>");bad2.Parse("<control format=\"integer\" delayed=\"bogus\"/>");
     if(creator.CreateControl("slider")->Deserialize(bad1.RootElement())||
        creator.CreateControl("slider")->Deserialize(bad2.RootElement()))return false;
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_NEGATIVE invalid_format=1 invalid_delayed=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_NEGATIVE invalid_format=1 invalid_delayed=1");
     return true;
 }
 constexpr char definition[]=R"xml(<settings version="2"><section id="gate"><category id="general"><group id="1">
@@ -90,13 +103,13 @@ bool manager_gate(Creator& creator)
     if(!control||!control->CanMultiSelect()||values->GetElementType()!=SettingType::Integer||values->ToString()!="2|4")return false;
     auto old=CSettingUtils::GetList(values);
     if(old.size()!=2||!old[0].isInteger()||old[0].asInteger()!=2||old[1].asInteger()!=4||!CSettingUtils::FindIntInList(values,4))return false;
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_MANAGER visible=4 original_list=2 variant=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_MANAGER visible=4 original_list=2 variant=1");
     const std::vector<CVariant> replacement{CVariant(3),CVariant(5),CVariant(7)};
     if(!CSettingUtils::SetList(values,replacement)||values->ToString()!="3|5|7"||!CSettingUtils::FindIntInList(values,7)||
        CSettingUtils::SetList(values,{CVariant(1)})||CSettingUtils::SetList(values,{CVariant(1),CVariant("wrong")})||
        CSettingUtils::SetList(values,{CVariant(1),CVariant(99)})||values->ToString()!="3|5|7"||
        !m.SetString("gate.text","A & <B>")||m.GetString("gate.text")!="A & <B>")return false;
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_LIST accepted=3 min_rejected=1 type_rejected=1 range_rejected=1 unchanged=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_LIST accepted=3 min_rejected=1 type_rejected=1 range_rejected=1 unchanged=1");
     CSettingsValueXmlSerializer serializer;
     m.RegisterSettingsHandler(&obs);
     std::string serialized;
@@ -112,25 +125,31 @@ bool manager_gate(Creator& creator)
     if(!e->Attribute("default")||std::string(e->Attribute("default"))!="true"||!e->GetText()||std::string(e->GetText())!="true"||
        !elems.at("gate.text")->GetText()||std::string(elems.at("gate.text")->GetText())!="A & <B>"||
        !elems.at("gate.list")->GetText()||std::string(elems.at("gate.list")->GetText())!="3|5|7")return false;
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_SAVE veto=1 handler_before=2 handler_after=1 values=3 default_attr=1 action_omitted=1 escaped=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_SAVE veto=1 handler_before=2 handler_after=1 values=3 default_attr=1 action_omitted=1 escaped=1");
     CSettingsManager copy;
     bool updated=false;
     if(!init(copy,creator)||!copy.Load(xml.RootElement(),updated)||updated||
        copy.GetString("gate.text")!="A & <B>"||!copy.GetBool("gate.enabled")||
        copy.GetSetting("gate.list")->ToString()!="3|5|7")return false;
     m.UnregisterSettingsHandler(&obs);
-    std::puts("KODI_WIIU_SETTINGS_CONTROLS_ROUNDTRIP parsed=1 values=3 list=1 escaped=1");
+    SAY("KODI_WIIU_SETTINGS_CONTROLS_ROUNDTRIP parsed=1 values=3 list=1 escaped=1");
     return true;
 }
 }
 int main()
 {
+    #if defined(__WIIU__)
+    WHBProcInit();
+    #endif
     bool ok=!CServiceBroker::IsLoggingUp();
     if(ok)CServiceBroker::CreateLogging();
     if(ok){Creator creator;ok=CServiceBroker::IsLoggingUp()&&control_gate(creator)&&manager_gate(creator);}
     if(CServiceBroker::IsLoggingUp())CServiceBroker::DestroyLogging();
     spdlog::shutdown();
     if(ok)ok=!CServiceBroker::IsLoggingUp();
-    std::printf("KODI_WIIU_SETTINGS_CONTROLS_%s rc=%d (original controls/list/XML serializer)\n",ok?"PASS":"FAIL",ok?0:1);
+    REPORT("KODI_WIIU_SETTINGS_CONTROLS_%s rc=%d (original controls/list/XML serializer)\n",ok?"PASS":"FAIL",ok?0:1);
+    #if defined(__WIIU__)
+    WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();
+    #endif
     return ok?0:1;
 }
