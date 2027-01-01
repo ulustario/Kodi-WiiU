@@ -1,0 +1,56 @@
+name: Wii U native VFS zero file and seek boundary diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'wiiu-vfs-boundary-gate/**'
+      - '.github/workflows/wiiu-vfs-boundary-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test real host boundaries and exclusive owned-file negative
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/vfs-boundary-host
+          bash wiiu-vfs-boundary-gate/build_host.sh build/vfs-boundary-host artifacts/vfs-boundary-host 2>&1 | tee artifacts/vfs-boundary-host/build.log
+      - name: Preserve host diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-vfs-boundary-host
+          path: artifacts/vfs-boundary-host/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    needs: host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build actual native zero-file and read-only seek diagnostics
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/vfs-boundary-native
+          bash wiiu-vfs-boundary-gate/build_native.sh build/vfs-boundary-native artifacts/vfs-boundary-native 2>&1 | tee artifacts/vfs-boundary-native/build.log
+      - name: Preserve native ABI RPX and fixture evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-vfs-boundary-native
+          path: artifacts/vfs-boundary-native/
+          if-no-files-found: warn
+          retention-days: 7

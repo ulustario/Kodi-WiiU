@@ -32,3 +32,8 @@ nessuna prova su SD o dati dell'utente senza preparazione esplicita.
 Host reale verificato, inclusi i limiti e scrittura/cleanup di 8 byte.
 Non ancora compilato/eseguito nativamente; nessun claim `CFile`, SMB o
 supporto >4 GiB, né patch preventiva di WUT.
+
+Il workflow di compilazione separato usa lo stesso devkitPro fissato e
+verifica ELF32 PPC big-endian, simboli filesystem/WUT forti realmente
+collegati e hash RPX/fixture. Non prova ancora l'esecuzione: un successivo
+workflow dovrà fissare l'artefatto esatto e osservare i marker reali.
