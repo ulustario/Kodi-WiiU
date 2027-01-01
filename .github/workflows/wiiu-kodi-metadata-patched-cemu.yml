@@ -1,0 +1,102 @@
+name: Wii U original Kodi software Metadata on verified experimental Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-kodi-metadata-patched-cemu.yml'
+      - 'ci/kodi-metadata-patched/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: jit
+            seconds: 180
+          - mode: interp
+            seconds: 600
+    env:
+      NATIVE_RUN: '53135408667'
+      NATIVE_ARTIFACT: '18400740032'
+      NATIVE_DIGEST: 'sha256:802e75a88ea9d77f9a45d5c4b076bf08b9683eb0d3c61ff46c7b4332b66e760f'
+      NATIVE_SHA: 'aff98d26642df442e4edea6a608f4c6c403b3336'
+      HOST_ARTIFACT: '18399962152'
+      HOST_DIGEST: 'sha256:b9487bae4d40c718f1e99514dc59d0d3c61804d8edb5de150e60ba553885d0f3'
+      PROBE_RUN: '52970184854'
+      PROBE_SHA: '65b843537e458d2c490b1358cc0a4e088ce6e811'
+      CEMU_SHA: '0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8'
+      MANIFEST_SHA: '4251bc0743846a40ee7d61900ee8ca5d25650bb3ed1075704e77ea4a6372e620'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed immutable experimental probe and original oracle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROBE_RUN" | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["PROBE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROBE_RUN/jobs" | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert all(a.get(k)=="success" for k in ("build","emulator (jit)","emulator (interp)"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/jobs" | python3 -c 'import json,sys; j=json.load(sys.stdin); a={x["name"]:x["conclusion"] for x in j["jobs"]}; assert a.get("host")=="success" and a.get("native")=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$HOST_ARTIFACT" | python3 -c 'import json,os,sys; j=json.load(sys.stdin); assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["HOST_DIGEST"] and not j["expired"]'
+          python3 -B ci/kodi-metadata-patched/run.py --self-test
+      - name: Restore only the previously runtime-tested trap provider package
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-patched
+          key: cemu-trap-experiment-ubuntu24-x64-a6fb0a48-05ea2a5648d5633aa36b0a9be37ce100f49ea78168539a0eafa5728b933e927b
+      - name: Reuse the exact successful Cemu experimental package on cache miss
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-experiment-package
+          path: ${{ runner.temp }}/cemu-patched
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROBE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact native original software Metadata RPX (no native rebuild)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-metadata-gate
+          path: ${{ runner.temp }}/metadata-input
+          repository: ${{ github.repository }}
+          run-id: '53135408667'
+          github-token: ${{ github.token }}
+      - name: Reuse the same-run actual host metadata evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-metadata-host
+          path: ${{ runner.temp }}/metadata-host
+          repository: ${{ github.repository }}
+          run-id: '53135408667'
+          github-token: ${{ github.token }}
+      - name: Verify package and install only actual runtime ABI dependencies
+        run: |
+          set -euo pipefail
+          python3 -B ci/cemu-patched/verify_package.py "$RUNNER_TEMP/cemu-patched"
+          chmod 755 "$RUNNER_TEMP/cemu-patched/Cemu"
+          python3 -B ci/cemu-verified-runtime/install_runtime_deps.py --package "$RUNNER_TEMP/cemu-patched" --output artifacts/cemu-patched-metadata
+      - name: Observe original software Metadata 6 exact markers and two ordered real CLog debug lines, no unexpected CLog error and actual exit
+        run: |
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+            python3 -B ci/kodi-metadata-patched/run.py --package "$RUNNER_TEMP/cemu-patched" \
+            --artifact "$RUNNER_TEMP/metadata-input" --host "$RUNNER_TEMP/metadata-host" --cemu-sha "$CEMU_SHA" --manifest-sha "$MANIFEST_SHA" \
+            --mode "${{ matrix.mode }}" --seconds "${{ matrix.seconds }}" --output artifacts/cemu-patched-metadata
+      - name: Upload diagnostics on success and failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-patched-metadata-${{ matrix.mode }}
+          path: artifacts/cemu-patched-metadata/
+          if-no-files-found: warn
+          retention-days: 7
