@@ -30,6 +30,8 @@ bash "$root/local-bundle/host.sh" "$kodi" "$gx" "$build" | tee "$build/local-bun
 python3 -B "$root/local-bundle/oracle.py"
 bash "$root/gui-manager-local/host.sh" "$kodi" "$gx" "$build" | tee "$build/gui-manager-proof/host.log"
 python3 -B "$root/gui-manager-local/oracle.py"
+bash "$root/gui-control-local/host.sh" "$kodi" "$gx" "$build" | tee "$build/gui-control-proof/host.log"
+python3 -B "$root/gui-control-local/oracle.py"
 # Prova indipendente del corpo originale e del fix sulla memoria CPU;
 # il test proiettato non pretende un CTexture/GL completo. Il RPX
 # eserciterà separatamente il vero CGLTexture e i texel di padding.

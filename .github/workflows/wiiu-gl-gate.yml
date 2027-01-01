@@ -224,6 +224,16 @@ jobs:
           for symbol in 'CGUITextureManager::Load' 'CGUITextureManager::HasTexture' 'CGUITextureManager::OpenLocalBundle' 'CGUITextureManager::ReleaseTexture' 'CGUITextureManager::FreeUnusedTextures' 'CGUITextureManager::ReleaseHwTexture' 'CGUITextureManager::Cleanup' 'CTextureBundle::LoadTexture' 'CTextureBundle::LoadAnim' 'CTextureBundle::GetTexturesFromPath' 'CTextureBundle::HasFile' 'CTextureBundleXBT::HasFile' 'kodi_gui_manager_local::Run';do
             grep -F "$symbol" "$out/gui-manager/linked-nm.txt" >/dev/null
           done
+          mkdir -p "$out/gui-control"
+          cp -r build/gl-gate/gui-control-proof/. "$out/gui-control/"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_gui_control.a > "$out/gui-control/original-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGUITexture::(AllocResources|FreeResources|Process|SetFileName|UpdateAnimFrame|AllocateOnDemand)|kodi_gui_local_control::Manager|kodi_gui_control_probe::Run' > "$out/gui-control/linked-nm.txt"
+          for symbol in 'CGUITexture::AllocResources' 'CGUITexture::FreeResources' 'CGUITexture::Process' 'CGUITexture::SetFileName' 'kodi_gui_control_probe::Run';do
+            grep -F "$symbol" "$out/gui-control/linked-nm.txt" >/dev/null
+          done
+          for symbol in 'CGUITexture::UpdateAnimFrame' 'CGUITexture::AllocateOnDemand';do
+            grep -F "$symbol" "$out/gui-control/original-nm.txt" >/dev/null
+          done
           cp -r build/gl-gate/local-bundle-work/content/xbt-fixtures "$out/content/"
           (cd "$out/content/xbt-fixtures" && sha256sum -c "$out/local-bundle/fixtures.sha256")
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_local_bundle.a > "$out/local-bundle/original-nm.txt"

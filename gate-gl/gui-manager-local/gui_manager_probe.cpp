@@ -77,8 +77,7 @@ void manager(Test& t,GLuint fbo,const std::string& path){
 }
 }
 bool Run(GLuint fbo,const std::string& path,kodi_xbt_probe::Output out){
-  // Una sola vita del CLog per entrambi i gate; il registry spdlog non viene ricreato.
-  CServiceBroker::CreateLogging();
+  // Il coordinatore superiore possiede una sola vita CLog per tutta la catena.
   const bool prior=kodi_local_bundle::Run(fbo,path,out);
   Test t{out};out("KODI_GUI_MANAGER_START provider=actual_GX2GL_XBT");
   {
@@ -87,7 +86,6 @@ bool Run(GLuint fbo,const std::string& path,kodi_xbt_probe::Output out){
     wrapper(t,path);manager(t,fbo,path);
     const GLuint sp=solid.ProgramHandle(),tp=textured.ProgramHandle();solid.Free();textured.Free();glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDisable(GL_BLEND);kodi_shader_platform::VerifyGLState();t.check("shader_cleanup",sp&&tp&&!solid.OK()&&!textured.OK()&&glIsProgram(sp)==GL_FALSE&&glIsProgram(tp)==GL_FALSE&&kodi_texture_platform::ShaderOK()&&kodi_shader_platform::ErrorCount()==errors);
   }
-  CServiceBroker::DestroyLogging();spdlog::shutdown();
   char b[120];std::snprintf(b,sizeof(b),"KODI_GUI_MANAGER_RESULT checks=%u failure=%u",t.checks,t.fails);out(b);out(prior&&t.fails==0&&t.checks==34?"KODI_GUI_MANAGER_PASS":"KODI_GUI_MANAGER_FAIL");return prior&&t.fails==0&&t.checks==34;
 }
 }

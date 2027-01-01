@@ -149,6 +149,7 @@ target_include_directories(kodi-wiiu-gl-gate PRIVATE "${CMAKE_BINARY_DIR}/genera
 target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_original_graphic_context kodi_original_shader_class kodi_original_real_shader kodi_original_texture kodi_original_gui_batch gl33_gx2_core wut m)
 include(local-bundle/bundle_native.cmake)
 include(gui-manager-local/manager_native.cmake)
+include(gui-control-local/control_native.cmake)
 target_link_options(kodi-wiiu-gl-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/gl-gate.map")
 wut_create_rpx(kodi-wiiu-gl-gate)
 wut_create_wuhb(kodi-wiiu-gl-gate
