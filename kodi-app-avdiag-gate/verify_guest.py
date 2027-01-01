@@ -38,6 +38,7 @@ def verify(log):
    err,tex=map(int,m.groups());total+=409920
    if err>3 or tex!=original:raise ValueError('pixel or render target mismatch')
    expect(f'KODI_AVDIAG_PREBUFFER session={s} index={i} pts={i*40000} crc={crc}')
+   expect(f'KODI_AVDIAG_BOUNDARY session={s} index={i} rc=0 gl=0 video_mirror=0')
   expect(f'KODI_AVDIAG_DECODE session={s} ok=1 decoded=8 rendered=8 retained=1 released=1')
   for i in range(8):
    m=match(f'KODI_AVDIAG_UPLOAD session={s} index={i} texture=(\\d+) bytes=1639680 differences=0 gl=0');tex=int(m[1]);upload_bytes+=1639680
@@ -71,7 +72,7 @@ def selftest():
  rows=['KODI_AVDIAG_MENU session=0 samples=6 max_error=0 mirror=1','KODI_AVDIAG_START surfaces=1 texture=19 logical=854x480 rate=48000 frames=15360 prebuffered=1']
  for s,num in ((1,8),(2,2)):
   rows += [f'KODI_AVDIAG_TOUCH session={s} play=1 real_route=1']
-  for i,crc in enumerate(CRCS):rows += [f'KODI_AVDIAG_STATE session={s} index={i} phase=before program=0 vao=0 fbo=0 gl=0',f'KODI_AVDIAG_STATE session={s} index={i} phase=after program=0 vao=0 fbo=0 gl=0',f'KODI_AVDIAG_READBACK_RESTORE session={s} index={i} draw=0 read=0 gl=0',f'KODI_AVDIAG_PIXELS session={s} index={i} pixels=409920 max_error=3 texture=19',f'KODI_AVDIAG_PREBUFFER session={s} index={i} pts={i*40000} crc={crc}']
+  for i,crc in enumerate(CRCS):rows += [f'KODI_AVDIAG_STATE session={s} index={i} phase=before program=0 vao=0 fbo=0 gl=0',f'KODI_AVDIAG_STATE session={s} index={i} phase=after program=0 vao=0 fbo=0 gl=0',f'KODI_AVDIAG_READBACK_RESTORE session={s} index={i} draw=0 read=0 gl=0',f'KODI_AVDIAG_PIXELS session={s} index={i} pixels=409920 max_error=3 texture=19',f'KODI_AVDIAG_PREBUFFER session={s} index={i} pts={i*40000} crc={crc}',f'KODI_AVDIAG_BOUNDARY session={s} index={i} rc=0 gl=0 video_mirror=0']
   rows += [f'KODI_AVDIAG_DECODE session={s} ok=1 decoded=8 rendered=8 retained=1 released=1']
   rows += [f'KODI_AVDIAG_UPLOAD session={s} index={i} texture={20+i} bytes=1639680 differences=0 gl=0' for i in range(8)]
   rows += [f'KODI_AVDIAG_UPLOAD_RESTORE session={s} texture=19 ok=1',READY]
@@ -84,7 +85,7 @@ def selftest():
   rows += [f'KODI_AVDIAG_MENU session={s} samples=6 max_error=0 mirror=1',f'KODI_AVDIAG_SESSION session={s} stop={int(s==2)} presented={num}']
  rows += ['KODI_AVDIAG_TEARDOWN clean=1',PASS,'coreinit.exit(0)']
  log='\n'.join(rows);assert verify(log)==6558720
- for old,new in (('max_error=3','max_error=4'),('draw=0 read=0','draw=1 read=0'),('phase=before program=0 vao=0 fbo=0','phase=before program=0 vao=0 fbo=1'),('differences=0','differences=1'),('phase=after program=0','phase=after program=1'),('texture=19 ok=1','texture=19 ok=0'),('texture=21','texture=20'),('crc='+CRCS[0],'crc=00000000,00000000,00000000'),('sample=48 left=48 right=48 clock=1000 delay=15312','sample=1920 left=1920 right=1920 clock=40000 delay=13440'),('clock=1000','clock=1001'),('src=none','src=linear'),('consumed=3840','consumed=5760'),('poll_error=1','poll_error=0'),('released=1','released=0'),('coreinit.exit(0)','coreinit.exit(1)')):
+ for old,new in (('max_error=3','max_error=4'),('video_mirror=0','video_mirror=1'),('rc=0 gl=0 video_mirror=0','rc=1 gl=0 video_mirror=0'),('draw=0 read=0','draw=1 read=0'),('phase=before program=0 vao=0 fbo=0','phase=before program=0 vao=0 fbo=1'),('differences=0','differences=1'),('phase=after program=0','phase=after program=1'),('texture=19 ok=1','texture=19 ok=0'),('texture=21','texture=20'),('crc='+CRCS[0],'crc=00000000,00000000,00000000'),('sample=48 left=48 right=48 clock=1000 delay=15312','sample=1920 left=1920 right=1920 clock=40000 delay=13440'),('clock=1000','clock=1001'),('src=none','src=linear'),('consumed=3840','consumed=5760'),('poll_error=1','poll_error=0'),('released=1','released=0'),('coreinit.exit(0)','coreinit.exit(1)')):
   try:verify(log.replace(old,new,1))
   except ValueError:continue
   raise AssertionError('false pass '+new)

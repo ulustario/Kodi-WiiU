@@ -100,7 +100,13 @@ class Diagnostic {
   crc[i]={f.crc[0],f.crc[1],f.crc[2]};++rendered;
   OSReport("KODI_AVDIAG_PIXELS session=%u index=%u pixels=%u max_error=%u texture=%u\n",session,i,unsigned(Display::Width*Display::Height),error,originalTexture);
   OSReport("KODI_AVDIAG_PREBUFFER session=%u index=%u pts=%u crc=%08x,%08x,%08x\n",session,i,unsigned(f.pts_us),f.crc[0],f.crc[1],f.crc[2]);
-  return PresentDecision::Continue;
+  // Solo confine frame nativo, verificato nel gate offscreen separato.
+  // Non disegnare o fare il mirror del video prima del clock AX.
+  if(audioLive)return PresentDecision::Failed;
+  const int boundary=GX2GL_Present();
+  const GLenum boundaryGl=glGetError();
+  OSReport("KODI_AVDIAG_BOUNDARY session=%u index=%u rc=%d gl=%x video_mirror=0\n",session,i,boundary,unsigned(boundaryGl));
+  return boundary==0&&boundaryGl==GL_NO_ERROR?PresentDecision::Continue:PresentDecision::Failed;
  }
  bool Upload(){
   // Le texture sono allocate soltanto dopo la decodifica/renderer originale.
