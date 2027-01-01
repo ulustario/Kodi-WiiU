@@ -46,6 +46,7 @@ printf '%s\n' '#include "threads/CriticalSection.h"' | \
  -I"$work/settings-stage" -I"$kodi/xbmc" -I"$DEVKITPRO/wut/include" -E -x c++ - > "$work/settings-preprocessed.txt"
 grep -F 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CWiiURecursiveMutex>' "$work/settings-preprocessed.txt" > "$out/settings/native-lock-preprocessor.txt"
 if grep -Fq 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CRecursiveMutex>' "$work/settings-preprocessed.txt";then exit 1;fi
+sha256sum "$repo/kodi-local-app-gate/source/display.hpp" "$repo/kodi-local-app-gate/source/display.cpp" "$root/stage_display.py" "$work/gate/avdiag-display/av_display.hpp" "$work/gate/avdiag-display/av_display.cpp" "$root/source/main.cpp" "$root/verify_guest.py" > "$out/avdiag-display-source-proof.txt"
 cmake --build "$work/gate" --parallel 2 --target kodi-wiiu-app-avdiag_wuhb
 # Gli stessi header OSMutex originali/adattati, senza doppio ABI.
 cmp "$work/playback-stage/locks/threads/CriticalSection.h" "$work/gate/graphic-context-source/threads/CriticalSection.h"
@@ -68,7 +69,7 @@ for mode in avdiag;do
  "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" > "$out/$mode-symbols.txt"
  for symbol in 'CSettingsBase::Initialize()' 'CSettingsBase::Uninitialize()' 'CGUIImage::Render()' 'CGUIControl::SendMouseEvent(' \
   'CTouchTranslator::TranslateTouchAction(' 'CGUIAction::ExecuteActions(' 'kodi_local_playback::PlayFixture(' 'kodi_video_present::VideoPresenter::Present(' \
-  'CDVDVideoCodecFFmpeg::GetPictureCommon(' 'CConvertMatrix::GetYuvMat()' 'avcodec_receive_frame' 'GX2GL_Present' 'VPADRead' 'OSInitMutex' 'AXAcquireVoice' 'AXGetVoiceOffsets' 'AXQuit' 'kodiwiiu::audio_start(' 'kodiwiiu::audio_poll()';do
+  'CDVDVideoCodecFFmpeg::GetPictureCommon(' 'CConvertMatrix::GetYuvMat()' 'avcodec_receive_frame' 'GX2GL_Present' 'VPADRead' 'OSInitMutex' 'AXAcquireVoice' 'AXGetVoiceOffsets' 'AXQuit' 'kodiwiiu::audio_start(' 'kodiwiiu::audio_poll()' 'kodi_local_app::Display::PresentTexture(';do
   grep -F "$symbol" "$out/$mode-symbols.txt" >/dev/null
  done
  # Non collegare servizi fittizi o percorsi non ancora supportati.

@@ -9,12 +9,18 @@ add_subdirectory("${REPO}/kodi-local-app-gate" "${CMAKE_BINARY_DIR}/original-app
 find_package(Threads REQUIRED)
 find_package(fmt 9.1.0 EXACT CONFIG REQUIRED PATHS "${REPO}/build/kodi-platform-log-prefix" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(spdlog 1.10.0 EXACT CONFIG REQUIRED PATHS "${REPO}/build/kodi-platform-log-prefix" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/stage_display.py" "${REPO}/kodi-local-app-gate/source" "${CMAKE_BINARY_DIR}/avdiag-display" RESULT_VARIABLE avstage)
+if(NOT avstage EQUAL 0)
+ message(FATAL_ERROR "Original AV Display staging failed")
+endif()
 set(target kodi-wiiu-app-avdiag)
-add_executable(${target} source/main.cpp "${REPO}/kodi-local-app-gate/source/display.cpp" "${REPO}/kodi-ax-pcm-gate/source/ax_pcm.cpp")
+add_executable(${target} source/main.cpp "${CMAKE_BINARY_DIR}/avdiag-display/av_display.cpp" "${REPO}/kodi-ax-pcm-gate/source/ax_pcm.cpp")
 set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
 target_compile_definitions(${target} PRIVATE TARGET_POSIX)
 target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
 target_include_directories(${target} PRIVATE
+ "${CMAKE_BINARY_DIR}/avdiag-display"
  "${REPO}/kodi-local-app-gate/source" "${REPO}/kodi-app-av-clock-plan" "${REPO}/kodi-ax-pcm-gate/source"
  "${REPO}/gate-gl/gui-image-local" "${REPO}/gate-gl/source" "${CMAKE_BINARY_DIR}/texture-source"
  "${REPO}/kodi-local-playback-gate/source" "${REPO}/kodi-video-present-gate/source" "${KODI_ROOT}/xbmc")
