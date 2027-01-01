@@ -18,10 +18,10 @@ jobs:
       matrix:
         mode: [jit, interp]
     env:
-      NATIVE_RUN: '53153002510'
-      NATIVE_SHA: 'b841e7beb2c809ef5c90d5f062e015b5ec3dd281'
-      NATIVE_ARTIFACT: '18407630531'
-      NATIVE_DIGEST: 'sha256:c767f677f6c5514bee991c0c1e7cf47b6550f58556c53b78e571be1623bfb1f7'
+      NATIVE_RUN: '53154154353'
+      NATIVE_SHA: 'ab59426f8e66473f19ff6ba59fee37d73be09ef7'
+      NATIVE_ARTIFACT: '18407363828'
+      NATIVE_DIGEST: 'sha256:13e147bb020c4cb943d8e6cd9c408d2fbe53e933a7ae0e81a1975733410ea22b'
       PROVIDER_RUN: '53149278761'
       PROVIDER_SHA: 'c04a76ddee57120d10a0f2b0d5352e0406631f06'
       PROVIDER_ARTIFACT: '18405288442'
@@ -51,7 +51,7 @@ jobs:
       - name: Reuse exact native font RPX and original host oracle
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: wiiu-font-shape-native
+          name: wiiu-font-shape-reformat
           path: ${{ runner.temp }}/font-shape-native
           repository: ${{ github.repository }}
           run-id: ${{ env.NATIVE_RUN }}
@@ -91,10 +91,10 @@ jobs:
       - name: Reuse the same now guest-qualified static prefix
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: wiiu-font-shape-native
+          name: wiiu-font-shape-reformat
           path: ${{ runner.temp }}/font-shape-native
           repository: ${{ github.repository }}
-          run-id: '53153002510'
+          run-id: '53154154353'
           github-token: ${{ github.token }}
       - name: Verify and extract only the exact 94 installed files
         run: |

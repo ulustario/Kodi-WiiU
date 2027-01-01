@@ -1,0 +1,62 @@
+name: Wii U original Kodi bounded local CFile native gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-local-cfile-gate/native/**'
+      - '.github/workflows/wiiu-kodi-local-cfile-native.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      LOG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-local-cfile
+          sparse-checkout: |
+            xbmc
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            LICENSE.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devkitPro/wut
+          ref: 0e216c360a305f2fa9ff7eca948132204bfc13ae
+          path: sources/wut-local-posix
+          persist-credentials: false
+      - name: Restore target fmt/spdlog installed prefix
+        id: cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/kodi-platform-log-prefix
+          key: wiiu-kodi-platform-log-fmt91-spdlog110-ppc-f97cca81c09c-${{ hashFiles('kodi-platform-log-gate/build.sh','kodi-platform-log-gate/patch_spdlog.py') }}
+      - name: Compile exact original local CFile read path and corrected WUT unit
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/kodi-local-cfile
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/sources/kodi-local-cfile"
+          bash kodi-local-cfile-gate/native/build.sh sources/kodi-local-cfile sources/wut-local-posix build/kodi-local-cfile artifacts/kodi-local-cfile 2>&1 | tee artifacts/kodi-local-cfile/build.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wiiu-kodi-local-cfile-native
+          path: artifacts/kodi-local-cfile/
+          if-no-files-found: warn
+          retention-days: 7
