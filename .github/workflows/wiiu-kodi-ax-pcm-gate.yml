@@ -1,0 +1,35 @@
+name: Wii U native finite AX PCM gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-ax-pcm-gate/**'
+      - '.github/workflows/wiiu-kodi-ax-pcm-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build native finite AX PCM diagnostic
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/ax-pcm
+          python3 kodi-ax-pcm-gate/verify_guest.py --selftest
+          bash kodi-ax-pcm-gate/build.sh build/ax-pcm artifacts/ax-pcm 2>&1 | tee artifacts/ax-pcm/build.log
+      - name: Publish native build and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-ax-pcm-gate
+          path: artifacts/ax-pcm/
+          if-no-files-found: warn
+          retention-days: 7
