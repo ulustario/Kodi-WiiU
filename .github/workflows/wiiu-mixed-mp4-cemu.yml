@@ -1,0 +1,89 @@
+name: Wii U mixed MP4 native decoder on qualified combined Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-mixed-mp4-cemu.yml'
+      - 'ci/kodi-mixed-mp4-cemu/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [interp, jit]
+    env:
+      NATIVE_RUN: '53154178752'
+      PROVIDER_RUN: '53149278761'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact qualified provider verification sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c04a76ddee57120d10a0f2b0d5352e0406631f06
+          path: provider-verifier-source
+          sparse-checkout: ci
+          persist-credentials: false
+      - name: Restore only the qualified combined Cemu provider
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          key: cemu-combined-vfs-truncate-ubuntu24-x64-a6fb0a48-299890153c26936a3774ab7bbc66a16d6bee74b9c518725164b4ddf62ae42c4c
+      - name: Recover immutable combined package if cache missed
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact native mixed decode RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-mixed-mp4-gate
+          path: ${{ runner.temp }}/mixed-mp4-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify native and provider provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/mixed-mp4-guest
+          for kind in native provider;do
+            case "$kind" in native) id="$NATIVE_RUN";; provider) id="$PROVIDER_RUN";;esac
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id" > "artifacts/mixed-mp4-guest/$kind-run.json"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "artifacts/mixed-mp4-guest/$kind-artifacts.json"
+          done
+          python3 -B ci/kodi-mixed-mp4-cemu/gate.py --self-test
+          python3 -B ci/kodi-mixed-mp4-cemu/gate.py --install-deps --provider-source provider-verifier-source --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --output artifacts/mixed-mp4-guest
+      - name: Actual shared demux, both decoders and cleanup oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+             python3 -B ci/kodi-mixed-mp4-cemu/gate.py --mode "${{ matrix.mode }}" --provider-source provider-verifier-source --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+             --artifact "$RUNNER_TEMP/mixed-mp4-native" --output artifacts/mixed-mp4-guest \
+             --native-run artifacts/mixed-mp4-guest/native-run.json --native-artifacts artifacts/mixed-mp4-guest/native-artifacts.json \
+             --provider-run artifacts/mixed-mp4-guest/provider-run.json --provider-artifacts artifacts/mixed-mp4-guest/provider-artifacts.json \
+             --deps-proof artifacts/mixed-mp4-guest/runtime-deps-proof.json --pin ci/kodi-mixed-mp4-cemu/pin.json
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-mixed-mp4-cemu-${{ matrix.mode }}
+          path: artifacts/mixed-mp4-guest/
+          if-no-files-found: warn
+          retention-days: 7

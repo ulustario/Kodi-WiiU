@@ -1,0 +1,30 @@
+{
+  "run": 53154178752,
+  "source": "024dfb54420e3252214b97820509d4d02e8be29a",
+  "artifact": 18407374101,
+  "zip_sha": "ac49c70cb584e1459a74b622b0088a50c656c2454de3800542759f3c9c5800d1",
+  "rpx_size": 1705523,
+  "title": "ffffffff7383630f",
+  "hashes": {
+    "COPYING.LGPLv2.1": "b634ab5640e258563c536e658cad87080553df6f34f62269a21d554844e58bfe",
+    "SHA256SUMS": "c0bd0c0a49d090e6441814ebc52f746130b796886d70d35ee74a2eb73aa5f206",
+    "audio-source-stage.txt": "6ee9fc3eefe6d3ff12f728c9eeedd36a3452fd199514def774359c5279226004",
+    "build.log": "835e7e12737ef3f563042752e6b3261a380e1c9588983b906c0db1bc29fc6eb2",
+    "config.h": "ba352eaaeb65df1a664113cf3da4afb0c0f2c0826b49b7277bf1517867d1bb88",
+    "config_components.h": "f7701e119f6c37e71b449d0944e9bc79a6807f57e35539af1f22aec511cc49f2",
+    "elf-nm.txt": "478f2ac6f6c57b963a890cff7fc6727485daac20fc13225015c96fa6e51775f9",
+    "elf-readelf.txt": "e2aaa6b9079e1faa71ab4d65f942fed572f027c0e2071920b3a0cf574651b9ec",
+    "ffmpeg-identity.txt": "5adb29c84235fe98d818865f74c0d369e8aae5263c307ecd2f4ce39dac4d4fe2",
+    "fixture-proof.txt": "10d05e82c1388e31df44e425c0a40675f8ba395085a049c90f64a0069ab0a31e",
+    "installed.sha256": "c19925160ec208e006bfc5c26acbb62daa63e448a8c693d55418ede368b5e822",
+    "kodi-wiiu-mixed.rpx": "53f3e5684209d59440853a70265e79ea0c736eb18ce2b244a0986204c37bfd4e",
+    "mixed.map": "8d1fbbfdb9a26393fc1825c70e984a51769d40d630c3913d864c6375d2be8721",
+    "source-commit.txt": "3973a557a5d5272598750ea853c2c7924af148030578601be67a1a89b11e39db",
+    "source-proof.txt": "4c006d48e97d086577e90081a2d77909eec7b6e8659429eca02695b2b8eae8ed",
+    "target-archive-headers.txt": "e138af3d05eb7d787ea4f0268d4f2a4f7fd26b2af4d06323ec3da9e9284292e8",
+    "target-compile.log": "6369288760033e9694d005a240c14e2eb3299564e579fd9fa08a57f91408580b",
+    "target-config.log": "0865421983d5274819ce8fa36c563629783314aaa3607c30b2e3ae59d469e4b3",
+    "target-configure.log": "abd4fb45321a404428a7079866231ffbeef3dfe8dff2f4ac50085b23af98df6e",
+    "target-install.log": "dca759da1eb6b03b984c59aaaa385057f1ac971b3e8bc24b0ced844f23ac2e49"
+  }
+}
