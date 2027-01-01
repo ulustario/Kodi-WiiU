@@ -1,0 +1,93 @@
+name: Wii U portable packet mask SD playback on qualified SD Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-kodi-local-file-playback-mask-cemu.yml'
+      - 'ci/kodi-local-file-playback-mask-cemu/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sd-mask-playback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      NATIVE_RUN: '53143621944'
+      NATIVE_SHA: '46a3a550284e2b14c7231b7123435606fa4e29dd'
+      NATIVE_ARTIFACT: '18402149359'
+      NATIVE_DIGEST: 'sha256:2e6e4cf2deaf5bbbfac7c1ebfaccca378115c3099a0a6b5e5f6eb8271a21e230'
+      HOST_ARTIFACT: '18402763272'
+      HOST_DIGEST: 'sha256:6b89aacfb295f075a7cd4482ec4114a4a37508e0cd1fd29025723c68c8aef377'
+      PROVIDER_RUN: '53141410257'
+      PROVIDER_SHA: '0f39946d365fe82be6a4367dea561d46c50e411a'
+      PROVIDER_ARTIFACT: '18402162498'
+      PROVIDER_DIGEST: 'sha256:dbf5b0e0f85ea0937c393753e1a9c04559cd4461b6ec3aaf2609d4d22b5b689b'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed exact native, host, and qualified external SD provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["PROVIDER_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN/jobs" | python3 -c 'import json,sys;j=json.load(sys.stdin);a={x["name"]:x["conclusion"] for x in j["jobs"]};assert all(a.get(k)=="success" for k in ("build","emulator (jit)","emulator (interp)","render","sd-remount (jit)","sd-remount (interp)","sd-playback","cache_verified"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PROVIDER_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["PROVIDER_RUN"] and j["digest"]==os.environ["PROVIDER_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/jobs" | python3 -c 'import json,sys;j=json.load(sys.stdin);a={x["name"]:x["conclusion"] for x in j["jobs"]};assert a.get("host")=="success" and a.get("native")=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$HOST_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["HOST_DIGEST"] and not j["expired"]'
+      - name: Reuse only the exact qualified SD provider package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-sd-experiment-package
+          path: ${{ runner.temp }}/cemu-sd
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact PPC file playback RPX with portable mask
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-kodi-local-file-playback-gate
+          path: ${{ runner.temp }}/sd-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact real host oracle and source proof
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kodi-local-file-playback-host
+          path: ${{ runner.temp }}/sd-host
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify qualified provider and exact 43 runtime SONAMEs using unchanged installer
+        run: |
+          set -euo pipefail
+          chmod 755 "$RUNNER_TEMP/cemu-sd/Cemu"
+          python3 -B ci/kodi-local-file-playback-mask-cemu/run.py --install-only \
+              --package "$RUNNER_TEMP/cemu-sd" --output artifacts/cemu-sd-mask
+      - name: Replay original strict 17 SD markers and exact native bounds oracle in selected backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/kodi-local-file-playback-mask-cemu/run.py --package "$RUNNER_TEMP/cemu-sd" \
+              --artifact "$RUNNER_TEMP/sd-native" --host "$RUNNER_TEMP/sd-host" \
+              --output artifacts/cemu-sd-mask --mode "${{ matrix.mode }}"
+      - name: Preserve actual guest diagnostics in both outcomes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-sd-mask-${{ matrix.mode }}
+          path: artifacts/cemu-sd-mask/
+          if-no-files-found: warn
+          retention-days: 7
