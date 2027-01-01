@@ -47,14 +47,14 @@ done
 if grep -E 'CDataCacheCore::GetInstance|CServiceBroker::GetDataCacheCore|CreateUUID|CSettingsComponent|GetAdvancedSettings' "$out/linked-symbols.txt"; then
     echo "Servizio globale non supportato e' stato collegato";exit 1
 fi
-mapfile -t objects < <(find "$work/gate" -type f \( -name 'DataCacheCore.cpp.obj' -o -name 'DataCacheCore.cpp.o' \))
+mapfile -t objects < <(find "$work/gate" -type f \( -name 'DataCacheCore.cpp.obj' -o -name 'DataCacheCore.cpp.o' -o -name 'DataCacheCore.o' \))
 [[ "${#objects[@]}" == 1 ]]
 "${DEVKITPPC}/bin/powerpc-eabi-nm" -C "${objects[0]}" > "$out/original-object-symbols.txt"
 grep -F 'U CServiceBroker::GetDataCacheCore()' "$out/original-object-symbols.txt" >/dev/null
 python3 -B - "$out/kodi-datacache-gate.map" <<'PY'
 import re,sys
 s=open(sys.argv[1]).read().split("Memory Configuration",1)[0]
-assert re.search(r'\.text\._ZN14CDataCacheCore11GetInstanceEv\s+0x0+\s+0x[0-9a-f]+[^\n]*DataCacheCore\.cpp\.(?:obj|o)',s), "GetInstance discarded section missing"
+assert re.search(r'\.text\._ZN14CDataCacheCore11GetInstanceEv\s+0x0+\s+0x[0-9a-f]+[^\n]*DataCacheCore(?:\.cpp)?\.(?:obj|o)',s), "GetInstance discarded section missing"
 PY
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
     if grep -Fxq 'cache_eligible=true' "$work/log-output.txt"; then
