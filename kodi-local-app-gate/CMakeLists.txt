@@ -76,7 +76,7 @@ target_compile_options(kodi_local_app_video PRIVATE -Wall -Wextra -Werror -ffunc
 target_include_directories(kodi_local_app_video PRIVATE "${CMAKE_BINARY_DIR}/video-generated"
  "${REPO}/kodi-video-present-gate/source" "${REPO}/kodi-local-playback-gate/source")
 target_link_libraries(kodi_local_app_video PUBLIC gl33_gx2_core wut)
-foreach(mode local selftest)
+foreach(mode local selftest padded-selftest)
  set(target "kodi-wiiu-app-${mode}")
  add_executable("${target}" source/main.cpp source/display.cpp)
  set_target_properties("${target}" PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
@@ -86,8 +86,11 @@ foreach(mode local selftest)
   "${REPO}/kodi-local-playback-gate/source" "${REPO}/kodi-video-present-gate/source"
   "${KODI_ROOT}/xbmc")
  target_compile_definitions("${target}" PRIVATE TARGET_POSIX)
- if(mode STREQUAL "selftest")
+ if(NOT mode STREQUAL "local")
   target_compile_definitions("${target}" PRIVATE KODI_LOCAL_APP_SELFTEST=1)
+ endif()
+ if(mode STREQUAL "padded-selftest")
+  target_compile_definitions("${target}" PRIVATE KODI_LOCAL_APP_PADDED_SELFTEST=1)
  endif()
  target_link_libraries("${target}" PRIVATE kodi_local_app_settings kodi_local_app_playback kodi_local_app_video
   kodi_original_gui_control fmt::fmt spdlog::spdlog gl33_gx2_core wut m Threads::Threads)

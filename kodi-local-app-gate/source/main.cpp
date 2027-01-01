@@ -102,6 +102,23 @@ bool ProbeReadback(const char* stage){
   stage,vp[0],vp[1],vp[2],vp[3],draw,read,unsigned(restored));
  return restored==GL_NO_ERROR;
 }
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+// Prova tutta la fascia fuori dal viewport logico: il clear UI originale
+// la lascia nel colore di sfondo; nessun draw di menu/video deve alterarla.
+bool VerifyPadding(const char* stage,unsigned frame){
+ constexpr unsigned w=Display::StorageWidth-Display::Width,h=Display::Height;
+ static_assert(w==42&&h==480);
+ std::vector<uint8_t> raw(size_t(w)*h*4);
+ glReadPixels(Display::Width,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,raw.data());
+ constexpr int expected[]={26,51,77,102};
+ unsigned error=0;
+ for(size_t i=0;i<raw.size();++i)error=std::max(error,unsigned(std::abs(int(raw[i])-expected[i%4])));
+ GLenum gl=glGetError();
+ OSReport("KODI_APP_PADDED_PIXELS stage=%s frame=%u logical=854x480 padding=42x480 pixels=%u max_error=%u gl=%x\n",
+  stage,frame,w*h,error,unsigned(gl));
+ return gl==GL_NO_ERROR&&error<=1;
+}
+#endif
 #endif
 class Application {
 public:
@@ -148,6 +165,9 @@ public:
   const GLenum uiError=glGetError();
   if(uiError!=GL_NO_ERROR||maxError>3){OSReport("KODI_LOCAL_APP_MENU_PIXELS_FAIL max_error=%u gl=%x\n",maxError,unsigned(uiError));return false;}
   OSReport("KODI_LOCAL_APP_MENU_PIXELS samples=6 max_error=%u focus=%u\n",maxError,unsigned(screen.Focused()));
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+  if(!VerifyPadding("menu",0))return false;
+#endif
 #endif
   return display.Present();
  }
@@ -210,6 +230,9 @@ public:
   if(videoError!=GL_NO_ERROR||error>3){
    OSReport("KODI_LOCAL_APP_VIDEO_PIXELS_FAIL index=%u max_error=%u gl=%x\n",frame.index,error,unsigned(videoError));return PresentDecision::Failed;}
   OSReport("KODI_LOCAL_APP_VIDEO_PIXELS index=%u pixels=%u max_error=%u\n",frame.index,unsigned(Display::Width*Display::Height),error);
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+  if(!VerifyPadding("video",frame.index))return PresentDecision::Failed;
+#endif
 #endif
   if(!display.Present())return PresentDecision::Failed;
   ++presented;

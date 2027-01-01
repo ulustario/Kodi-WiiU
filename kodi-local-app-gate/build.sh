@@ -46,7 +46,7 @@ printf '%s\n' '#include "threads/CriticalSection.h"' | \
  -I"$work/settings-stage" -I"$kodi/xbmc" -I"$DEVKITPRO/wut/include" -E -x c++ - > "$work/settings-preprocessed.txt"
 grep -F 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CWiiURecursiveMutex>' "$work/settings-preprocessed.txt" > "$out/settings/native-lock-preprocessor.txt"
 if grep -Fq 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CRecursiveMutex>' "$work/settings-preprocessed.txt";then exit 1;fi
-cmake --build "$work/gate" --parallel 2 --target kodi-wiiu-app-local_wuhb kodi-wiiu-app-selftest_wuhb
+cmake --build "$work/gate" --parallel 2 --target kodi-wiiu-app-local_wuhb kodi-wiiu-app-selftest_wuhb kodi-wiiu-app-padded-selftest_wuhb
 # Gli stessi header OSMutex originali/adattati, senza doppio ABI.
 cmp "$work/playback-stage/locks/threads/CriticalSection.h" "$work/gate/graphic-context-source/threads/CriticalSection.h"
 cmp "$work/playback-stage/locks/threads/Lockables.h" "$work/gate/graphic-context-source/threads/Lockables.h"
@@ -58,7 +58,7 @@ done
 cp "$work/settings-stage/app-settings-shared-proof.txt" "$out/settings/"
 cp "$work/gate/provider-trace.json" "$work/gate/"original-*.sha256 "$work/gate/"staged-*.sha256 "$out/gl/"
 cp -r "$work/gate/video-generated" "$out/gl/"
-for mode in local selftest;do
+for mode in local selftest padded-selftest;do
  mapfile -t output_files < "$work/gate/$mode-files.txt"
  [[ "${#output_files[@]}" -eq 3 ]]
  python3 "$repo/gate0/verify_artifacts.py" "${output_files[0]}" "${output_files[1]}" "${output_files[2]}" | tee "$out/$mode-format.txt"

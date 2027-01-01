@@ -10,6 +10,10 @@
 #include "rendering/MatrixGL.h"
 #include <cstddef>
 #include <functional>
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+#include "shader_platform.hpp"
+#include <string>
+#endif
 namespace kodi_local_app {
 namespace {
 bool Check() {
@@ -20,9 +24,25 @@ bool Check() {
  return false;
 }
 struct Vertex {float position[3],uv[2];};
+constexpr float cropRight=float(Display::Width)/float(Display::StorageWidth);
 constexpr Vertex quad[]={
- {{-1,-1,0},{0,0}},{{1,-1,0},{1,0}},{{-1,1,0},{0,1}},{{1,1,0},{1,1}}
+ {{-1,-1,0},{0,0}},{{1,-1,0},{cropRight,0}},{{-1,1,0},{0,1}},{{1,1,0},{cropRight,1}}
 };
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+// Mantieni lo stesso campionamento lineare dell'originale: coordinate
+// 0..854/896, poi clamp dei centri dei texel attivi. Non campionare il padding.
+bool LoadCroppedMirror(Shaders::CShader& shader){
+ std::string source;
+ if(!kodi_shader_platform::ReadShaderFile("gl_shader_frag_texture_noblend.glsl",source))return false;
+ const std::string original="texture(m_samp0, m_cord0.xy)";
+ const auto at=source.find(original);
+ if(at==std::string::npos||source.find(original,at+original.size())!=std::string::npos)return false;
+ source.replace(at,original.size(),
+  "texture(m_samp0, vec2(clamp(m_cord0.x, 0.5 / 896.0, 853.5 / 896.0), m_cord0.y))");
+ shader.SetSource(source);
+ return true;
+}
+#endif
 constexpr GLubyte indices[]={0,1,2,3};
 class Program final : public Shaders::CGLSLShaderProgram {
 public:
@@ -49,7 +69,7 @@ struct Display::Impl {
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,Width,Height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,StorageWidth,Height,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
   glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);
   glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
   if(!texture||!fbo||glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||!Check())return false;
@@ -60,7 +80,11 @@ struct Display::Impl {
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(indices),indices,GL_STATIC_DRAW);
   if(!vao||!vbo||!ebo||!Check())return false;
   if(!program.VertexShader()->LoadSource("gl_shader_vert.glsl")||
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+     !LoadCroppedMirror(*program.PixelShader())||
+#else
      !program.PixelShader()->LoadSource("gl_shader_frag_texture_noblend.glsl")||
+#endif
      !program.CompileAndLink()||!program.OK())return false;
   auto p=program.ProgramHandle();
   pos=glGetAttribLocation(p,"m_attrpos");uv=glGetAttribLocation(p,"m_attrcord0");
@@ -80,6 +104,14 @@ struct Display::Impl {
   glDisable(GL_SCISSOR_TEST);glDisable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
   glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
   glViewport((w-dw)/2,(h-dh)/2,dw,dh);
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+  glScissor((w-dw)/2,(h-dh)/2,dw,dh);glEnable(GL_SCISSOR_TEST);
+  GLint clip[4]{};
+  glGetIntegerv(GL_SCISSOR_BOX,clip);
+  const bool clipped=glIsEnabled(GL_SCISSOR_TEST)&&clip[0]==(w-dw)/2&&clip[1]==(h-dh)/2&&clip[2]==dw&&clip[3]==dh;
+  if(!clipped||!Check()){glDisable(GL_SCISSOR_TEST);return false;}
+  OSReport("KODI_APP_PADDED_MIRROR logical=854x480 storage=896x480 clip=%d,%d,%d,%d crop=854/896 clamp=1\n",clip[0],clip[1],clip[2],clip[3]);
+#endif
   program.hook=[&](){
    glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
@@ -95,6 +127,9 @@ struct Display::Impl {
   if(ok){glDrawElements(GL_TRIANGLE_STRIP,4,GL_UNSIGNED_BYTE,nullptr);glFinish();ok=Check();}
   glDisableVertexAttribArray(pos);glDisableVertexAttribArray(uv);
   program.Disable();
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+  glDisable(GL_SCISSOR_TEST);
+#endif
   GLint active=-1;glGetIntegerv(GL_CURRENT_PROGRAM,&active);
   const bool clean=Check()&&active==0;
   return ok&&clean&&GX2GL_Present()==0;

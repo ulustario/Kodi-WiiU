@@ -6,6 +6,11 @@ namespace kodi_local_app {
 class Display {
 public:
  static constexpr int Width=854, Height=480;
+#if defined(KODI_LOCAL_APP_PADDED_SELFTEST)
+ static constexpr int StorageWidth=896;
+#else
+ static constexpr int StorageWidth=Width;
+#endif
  Display();
  ~Display();
  Display(const Display&)=delete;
