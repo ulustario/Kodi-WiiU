@@ -1,0 +1,89 @@
+name: Wii U actual WUT stat logical-block correction
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'wut-fsa-stat-gate/**'
+      - '.github/workflows/wiiu-wut-fsa-stat-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact WUT v1.9.2 source and license
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devkitPro/wut
+          ref: 0e216c360a305f2fa9ff7eca948132204bfc13ae
+          path: sources/wut-stat-pin
+          sparse-checkout: |
+            libraries/wutdevoptab/devoptab_fsa_utils.cpp
+            libraries/wutdevoptab/devoptab_fsa.h
+            libraries/wutdevoptab/MutexWrapper.h
+            libraries/wutnewlib/wut_clock.h
+            include/coreinit/filesystem.h
+            include/coreinit/filesystem_fsa.h
+            LICENSE.txt
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify exact source delta and actual UBSan old/new arithmetic
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/wut-stat-host
+          python3 -B wut-fsa-stat-gate/prepare_source.py sources/wut-stat-pin build/wut-stat-host/staged artifacts/wut-stat-host
+          python3 -B wut-fsa-stat-gate/host_proof.py artifacts/wut-stat-host 2>&1 | tee artifacts/wut-stat-host/build.log
+      - name: Preserve source and actual host diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wut-stat-host
+          path: artifacts/wut-stat-host/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    needs: host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact WUT v1.9.2 source and license
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: devkitPro/wut
+          ref: 0e216c360a305f2fa9ff7eca948132204bfc13ae
+          path: sources/wut-stat-pin
+          sparse-checkout: |
+            libraries/wutdevoptab/devoptab_fsa_utils.cpp
+            libraries/wutdevoptab/devoptab_fsa.h
+            libraries/wutdevoptab/MutexWrapper.h
+            libraries/wutnewlib/wut_clock.h
+            include/coreinit/filesystem.h
+            include/coreinit/filesystem_fsa.h
+            LICENSE.txt
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build exact native boundary plus corrected genuine WUT translator
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/wut-stat-native
+          bash wut-fsa-stat-gate/build_native.sh sources/wut-stat-pin build/wut-stat-native artifacts/wut-stat-native 2>&1 | tee artifacts/wut-stat-native/build.log
+      - name: Preserve actual native linkage and RPX evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wut-stat-native
+          path: artifacts/wut-stat-native/
+          if-no-files-found: warn
+          retention-days: 7
