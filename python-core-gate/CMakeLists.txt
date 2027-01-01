@@ -9,6 +9,11 @@ foreach(required PYTHON_SOURCE PYTHON_BUILD PYTHON_LIBRARY PYTHON_FROZEN_DIR)
   endif()
 endforeach()
 add_executable(kodi-wiiu-python-core source/main.c)
+# Link the standalone-qualified provider directly: weak libsysbase references
+# cannot extract a provider from a static archive on their own.
+set(TSS_SOURCE "${CMAKE_CURRENT_LIST_DIR}/../python-tss-gate/source")
+target_sources(kodi-wiiu-python-core PRIVATE "${TSS_SOURCE}/wiiu_tss.c")
+target_include_directories(kodi-wiiu-python-core PRIVATE "${TSS_SOURCE}")
 target_compile_features(kodi-wiiu-python-core PRIVATE c_std_11)
 target_compile_definitions(kodi-wiiu-python-core PRIVATE __WIIU__)
 option(KODI_PY_ALLOC_TRACE "Trace original CPython allocator calls only" OFF)

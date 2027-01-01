@@ -7,6 +7,7 @@
 #ifdef __WIIU__
 #include <coreinit/debug.h>
 #include <whb/proc.h>
+#include "wiiu_tss.h"
 _Static_assert(sizeof(void*) == 4, "PPC32");
 #if __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
 #error "Wii U big endian required"
@@ -117,9 +118,33 @@ int main(void)
 {
 #ifdef __WIIU__
     WHBProcInit();
+    /* The real provider must exist before any Python initialization/TSS API. */
+    int rc;
+    if (!WiiUTssInit()) {
+        LOG("KODI_PY_CORE_FAIL step=tss_init\n");
+        rc=6;
+    } else {
+        LOG("KODI_PY_TSS_INTEG_INIT installed=1\n");
+        rc=run_probe();
+        /* run_probe owns original Py_FinalizeEx on the initialized path.
+         * On a failed partial initialization, never force-delete any keys. */
+        struct WiiUTssStats before=WiiUTssSnapshot();
+        LOG("KODI_PY_TSS_INTEG_STATE stage=after_python keys=%u records=%u cleanups=%u\n",
+            before.keys,before.records,before.cleanups);
+        bool cleaned=WiiUTssCleanupCurrent();
+        struct WiiUTssStats after=WiiUTssSnapshot();
+        bool stopped=WiiUTssShutdown();
+        LOG("KODI_PY_TSS_INTEG_SHUTDOWN cleanup=%u keys=%u records=%u cleanups=%u stopped=%u\n",
+            (unsigned)cleaned,after.keys,after.records,after.cleanups,(unsigned)stopped);
+        if (rc==0 && (!cleaned || !stopped || after.keys || after.records || !after.cleanups)) {
+            LOG("KODI_PY_CORE_FAIL step=tss_shutdown\n");
+            rc=7;
+        }
+    }
+#else
+    int rc=run_probe();
 #endif
-    int rc = run_probe();
-    LOG("KODI_PY_CORE_EXIT rc=%d\n", rc);
+    LOG("KODI_PY_CORE_EXIT rc=%d\n",rc);
 #ifdef __WIIU__
     WHBProcShutdown();
 #endif

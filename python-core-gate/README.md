@@ -126,6 +126,27 @@ separato imposta un limite reale di memoria al solo processo figlio e
 richiede che la precedente allocazione da 128 MiB restituisca NULL, senza
 iniezione di un finto allocatore.
 
+### Provider TSS nativo qualificato prima dell'interprete
+
+Entrambe le esecuzioni Cemu della variante diagnostica hanno rilevato zero
+allocazioni fallite e lo stato originale `_PyGILState_Init`: il problema
+è la creazione della chiave TSS, non la quantità di RAM. Il provider
+`python-tss-gate/source/wiiu_tss.c` è stato verificato separatamente con
+pthread reali, collisioni, generazioni, cleanup, JIT e interprete (run
+`53145503474`). Si collega qui l'identico oggetto direttamente: i riferimenti
+deboli di libsysbase non estraggono automaticamente un archivio statico.
+Verifica sorgente SHA256, mappa di link e quattro simboli forti nel file ELF.
+
+Il provider si inizializza prima di qualsiasi API CPython, quindi rimane
+attiva la logica originale di `_PyGILState_Init` e `PyThread_tss_create`.
+Dopo la normale `Py_FinalizeEx` si pulisce esplicitamente il record del
+thread corrente, si controllano chiavi/record e si esegue shutdown. Su
+una inizializzazione parziale fallita non si cancellano arbitrariamente
+chiavi; si registra lo stato e si conserva l'esito negativo. Le cinque
+righe originali di successo restano necessarie. La qualifica riguarda
+solo TSS con destructor NULL e lo slot applicativo riservato: non è una
+promessa generale di compatibilità POSIX, hardware, add-on, rete o RNG.
+
 ## Requisiti Kodi reali: integrazione successiva, non simulata
 
 1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'python-core-gate/**'
+      - 'python-tss-gate/source/wiiu_tss.c'
+      - 'python-tss-gate/source/wiiu_tss.h'
       - '.github/workflows/wiiu-python-core-gate.yml'
 permissions:
   contents: read
