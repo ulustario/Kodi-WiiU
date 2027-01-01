@@ -1,6 +1,15 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 1 gennaio 2027, 15:53 CET.
+Ultimo aggiornamento: 1 gennaio 2027, 15:58 CET.
+
+## Aggiornamento verificato: 1 gennaio 2027, 15:58 CET
+
+- **Decoder MP4 nativo, entrambi i backend Cemu PASS** [53154610864](https://github.com/ulustario/Kodi-WiiU/actions/runs/53154610864). JIT artifact18408250261; interprete18407562340. 24 frame, 165.888 byte YUV con CRC e PTS esatti, 92.160 campioni 48 kHz stereo con errore massimo zero, decoder H.264/AAC/PCM LE/BE, drain/cleanup e otto casi negativi più null/lunghezza. Una demux FFmpeg reale. Non ancora player originale Kodi o playback continuo da file arbitrario.
+- **Font FreeType/HarfBuzz qualificati** [53154822950](https://github.com/ulustario/Kodi-WiiU/actions/runs/53154822950) tutti e tre job PASS. Entrambi i log guest contengono le stesse 40 righe byte-esatte dell'oracle host, reali exit0, metriche e CRC corretti; JIT artifact18407657318 e interpreter18408211507. Cache del prefix minimo 94 file salvata con key esatta, restore nel gate renderer originale da collaudare. Nessuna prova font render nativo o hardware ancora.
+- CProfile **compilazione nativa PASS** [53154704805](https://github.com/ulustario/Kodi-WiiU/actions/runs/53154704805), artifact18407397560 RPX160.506 byte; collaudo Cemu invariato in entrambe modalità avviato [a547f030](https://github.com/ulustario/Kodi-WiiU/commit/a547f03021b8a225c093881238b68e24045ccdf0). Nessun accesso a profili reali.
+- Python XML medesimo RPX post-link verificato: nuova prova guest [87edddd5](https://github.com/ulustario/Kodi-WiiU/commit/87edddd51c5e8a01a6e3bed32c0e54f34048152f), senza ricompilare. CFile reale livello superiore native build in corso, scope locale limitato.
+
+
 
 ## Aggiornamento verificato: 1 gennaio 2027, 15:53 CET
 
