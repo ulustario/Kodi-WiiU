@@ -57,6 +57,37 @@ def main():
     after = before.replace(needle, replacement, 1)
     port.write_bytes(after)
     proofs += [f'Include/pyport.h original_sha256={sha(before)} staged_sha256={sha(after)}']
+    # Target has sys/resource.h but not core-dump resource-limit APIs.
+    # Only the intentional crash-test helper uses these calls; normal
+    # faulthandler and all non-WiiU behavior remain unchanged.
+    fault = a.source / 'Modules/faulthandler.c'
+    before = fault.read_bytes()
+    if sha(before) != '17a569295fab9ee537c4a6e46834e47bb66e117f7a2beb40653294639499cdd8':
+        raise ValueError('Wrong source hash Modules/faulthandler.c')
+    needle = b'#ifdef HAVE_SYS_RESOURCE_H\n    struct rlimit rl;'
+    if before.count(needle) != 1:
+        raise ValueError('Unexpected CPython 3.11.7 crash-test resource guard')
+    after = before.replace(needle,
+        b'#if defined(HAVE_SYS_RESOURCE_H) && (!defined(__WIIU__) || defined(RLIMIT_CORE))\n    struct rlimit rl;', 1)
+    fault.write_bytes(after)
+    proofs += [f'Modules/faulthandler.c original_sha256={sha(before)} staged_sha256={sha(after)}']
+    # Genuine path statvfs is available; descriptor fstatvfs is not. The
+    # stock shared converter was erroneously guarded only by fstatvfs.
+    # Keep the generated fstatvfs method separately guarded by its own API.
+    posix = a.source / 'Modules/posixmodule.c'
+    before = posix.read_bytes()
+    if sha(before) != '55cd916a5b079c2c133f6b242c0d125c72e19a183d1501a06d82d43a759cb64b':
+        raise ValueError('Wrong source hash Modules/posixmodule.c')
+    needle = b'#if defined(HAVE_FSTATVFS) && defined(HAVE_SYS_STATVFS_H)\n#ifdef _SCO_DS'
+    boundary = b'/*[clinic input]\nos.fstatvfs\n'
+    if before.count(needle) != 1 or before.count(boundary) != 1:
+        raise ValueError('Unexpected CPython 3.11.7 statvfs converter/method boundary')
+    after = before.replace(needle,
+        b'#if (defined(HAVE_FSTATVFS) || defined(HAVE_STATVFS)) && defined(HAVE_SYS_STATVFS_H)\n#ifdef _SCO_DS', 1)
+    after = after.replace(boundary,
+        b'#endif /* statvfs conversion shared by both genuine APIs */\n\n#if defined(HAVE_FSTATVFS) && defined(HAVE_SYS_STATVFS_H)\n' + boundary, 1)
+    posix.write_bytes(after)
+    proofs += [f'Modules/posixmodule.c original_sha256={sha(before)} staged_sha256={sha(after)}']
     # Explicit exclusion of network/crypto, dynamic native add-on loading and
     # subprocess in this offline proof. Required CPython bootstrap modules are not replaced.
     setup = a.source / 'Modules/Setup.local'

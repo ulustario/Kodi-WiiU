@@ -67,6 +67,19 @@ nativo rimane invariato. Un assert di compilazione sul vero target verifica
 larghezza 32 bit, segno e i limiti `[-2147483648,2147483647]` prima di
 compilare l'interprete. Nessuna dichiarazione di funzione inventata.
 
+### Secondo blocco: risorse e statvfs
+
+Il test reale successivo conferma l'ABI di `ssize_t` a 32 bit. Sono emersi
+poi due problemi puntuali nella compilazione originale CPython: la routine di
+test volutamente in crash del modulo `faulthandler` assume la disponibilità
+di `RLIMIT_CORE` per il solo fatto che esiste `sys/resource.h`; su Wii U si
+protegge quella routine con la disponibilità effettiva della costante, senza
+rimuovere il normale gestore di errori. In `posixmodule.c` il convertitore
+comune dei risultati `statvfs` era protetto solo da `HAVE_FSTATVFS`: il
+configure reale trova `statvfs` ma non `fstatvfs`. Il helper è ora condiviso
+quando esiste almeno una delle API; il metodo `fstatvfs` resta sotto il suo
+controllo originale. Nessuna API del sistema viene simulata.
+
 ## Requisiti Kodi reali: integrazione successiva, non simulata
 
 1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)
