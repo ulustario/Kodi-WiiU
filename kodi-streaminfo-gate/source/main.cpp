@@ -3,6 +3,15 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#if defined(__WIIU__)
+#include <coreinit/debug.h>
+#include <whb/proc.h>
+#define SAY(s) OSReport("%s\n",s)
+#define SAY_STATUS(...) OSReport(__VA_ARGS__)
+#else
+#define SAY(s) std::puts(s)
+#define SAY_STATUS(...) std::printf(__VA_ARGS__)
+#endif
 namespace {
 bool gate()
 {
@@ -10,7 +19,7 @@ bool gate()
   if(s.codec!=AV_CODEC_ID_NONE||s.type!=STREAM_NONE||s.uniqueId!=-1||s.demuxerId!=-1||
      s.source!=STREAM_SOURCE_NONE||s.codecOptions||s.extradata||s.cryptoSession||s.externalInterfaces||
      s.width||s.height||s.channels||s.hdrType!=StreamHdrType::HDR_TYPE_NONE)return false;
-  std::puts("KODI_WIIU_STREAMINFO_DEFAULT codec_none=1 ids_default=1 no_data=1 no_crypto_addon=1");
+  SAY("KODI_WIIU_STREAMINFO_DEFAULT codec_none=1 ids_default=1 no_data=1 no_crypto_addon=1");
   const uint8_t bytes[]={1,2,3,4,5,6};
   s.codec=AV_CODEC_ID_H264;s.type=STREAM_VIDEO;s.uniqueId=7;s.demuxerId=8;s.source=STREAM_SOURCE_DEMUX;
   s.flags=FLAG_DEFAULT;s.codecOptions=CODEC_FORCE_SOFTWARE;s.filename="synthetic";s.width=1920;s.height=1080;
@@ -40,7 +49,7 @@ bool gate()
      !noextra.Equal(s,CDVDStreamInfo::COMPARE_ID))return false;
   noextra.Assign(s,true);if(!noextra.Equal(s,CDVDStreamInfo::COMPARE_ALL))return false;
   noextra.Assign(s,false);if(noextra.extradata||!noextra.Equal(s,CDVDStreamInfo::COMPARE_ID))return false;
-  std::puts("KODI_WIIU_STREAMINFO_COPY hint_fields=1 extradata_deep=1 shared_metadata=1 compare_without_extradata=1 assign_clear_data=1");
+  SAY("KODI_WIIU_STREAMINFO_COPY hint_fields=1 extradata_deep=1 shared_metadata=1 compare_without_extradata=1 assign_clear_data=1");
   copy.uniqueId=9;
   if(copy.Equal(s,CDVDStreamInfo::COMPARE_ALL)||!copy.Equal(s,CDVDStreamInfo::COMPARE_EXTRADATA))return false;
   copy.uniqueId=s.uniqueId;copy.demuxerId=12;
@@ -52,7 +61,7 @@ bool gate()
   if(copy.Equal(s,CDVDStreamInfo::COMPARE_ALL))return false;
   copy.Assign(s,true);copy.colorRange=AVCOL_RANGE_JPEG;
   if(copy.Equal(s,CDVDStreamInfo::COMPARE_ALL))return false;
-  std::puts("KODI_WIIU_STREAMINFO_EQUAL ids_mask=1 original_ignored_fields=1 audio_difference=1 color_difference=1");
+  SAY("KODI_WIIU_STREAMINFO_EQUAL ids_mask=1 original_ignored_fields=1 audio_difference=1 color_difference=1");
   copy.Assign(s,true);copy.masteringMetadata=std::make_shared<AVMasteringDisplayMetadata>(*s.masteringMetadata);
   copy.masteringMetadata->display_primaries[0][0]=AVRational{2,4};
   if(!copy.Equal(s,CDVDStreamInfo::COMPARE_ALL))return false;
@@ -68,7 +77,7 @@ bool gate()
   if(copy.Equal(s,CDVDStreamInfo::COMPARE_ALL))return false;
   copy.Assign(s,true);copy.masteringMetadata.reset();
   if(copy.Equal(s,CDVDStreamInfo::COMPARE_ALL))return false;
-  std::puts("KODI_WIIU_STREAMINFO_HDR rational_equivalent=1 primaries_difference=1 luminance_difference=1 light_difference=1 dovi_difference=1 null_metadata_difference=1");
+  SAY("KODI_WIIU_STREAMINFO_HDR rational_equivalent=1 primaries_difference=1 luminance_difference=1 light_difference=1 dovi_difference=1 null_metadata_difference=1");
   // Clear original retains demuxerId, releases own metadata references.
   copy.Assign(s,true);const auto refs=copy.masteringMetadata.use_count();
   if(refs<2)return false;
@@ -78,13 +87,19 @@ bool gate()
      copy.cryptoSession||copy.externalInterfaces||copy.width||copy.channels||copy.codecOptions||copy.orientation)return false;
   copy=s;auto& self=copy;copy=self;
   if(!copy.Equal(s,CDVDStreamInfo::COMPARE_ALL)||copy.cryptoSession||copy.externalInterfaces)return false;
-  std::puts("KODI_WIIU_STREAMINFO_CLEAR original_demuxerid_retained=1 ref_released=1 fields_reset=1 self_assign=1 null_crypto_only=1");
+  SAY("KODI_WIIU_STREAMINFO_CLEAR original_demuxerid_retained=1 ref_released=1 fields_reset=1 self_assign=1 null_crypto_only=1");
   return true;
 }
 }
 int main()
 {
+  #if defined(__WIIU__)
+  WHBProcInit();
+  #endif
   const bool ok=gate();
-  std::printf("KODI_WIIU_STREAMINFO_%s rc=%d (original hint-to-hint ownership)\n",ok?"PASS":"FAIL",ok?0:1);
+  SAY_STATUS("KODI_WIIU_STREAMINFO_%s rc=%d (original hint-to-hint ownership)\n",ok?"PASS":"FAIL",ok?0:1);
+  #if defined(__WIIU__)
+  WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();
+  #endif
   return ok?0:1;
 }
