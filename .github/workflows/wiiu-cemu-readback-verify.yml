@@ -1,0 +1,151 @@
+name: Replay immutable Wii U GUI and app on compiled Cemu readback provider
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ci/cemu-readback-verify/**'
+      - '.github/workflows/wiiu-cemu-readback-verify.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: screen
+            mode: interp
+            native_run: '53138386897'
+            native_name: wiiu-gl-gate
+          - profile: app
+            mode: interp
+            native_run: '53138964955'
+            native_name: wiiu-local-app
+          - profile: app
+            mode: jit
+            native_run: '53138964955'
+            native_name: wiiu-local-app
+    env:
+      NATIVE_RUN: ${{ matrix.native_run }}
+      PROVIDER_RUN: '53140452124'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout the immutable historical oracles and their original launcher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a4c30e609e53c287b1bb050833451e190ea5210
+          path: immutable-oracles
+          persist-credentials: false
+      - name: Reuse completed provider package, no emulator rebuild
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse unchanged exact native RPX and content
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ matrix.native_name }}
+          path: ${{ runner.temp }}/native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Attest previous successful provider build and CPU jobs and immutable native provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/readback
+          for kind in native provider;do
+            case "$kind" in native) id="$NATIVE_RUN";; provider) id="$PROVIDER_RUN";;esac
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id" > "artifacts/readback/$kind-run.json"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "artifacts/readback/$kind-artifacts.json"
+          done
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN/jobs" > artifacts/readback/provider-jobs.json
+          python3 -B ci/cemu-readback-verify/verify_external.py "$RUNNER_TEMP/cemu-readback" artifacts/readback
+          chmod 755 "$RUNNER_TEMP/cemu-readback/Cemu"
+          ldd "$RUNNER_TEMP/cemu-readback/Cemu" | tee artifacts/readback/ldd.txt
+          ! grep -q 'not found' artifacts/readback/ldd.txt
+      - name: Replay exact original Screen regression
+        if: matrix.profile == 'screen'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-readback-verify/run_screen.py --package "$RUNNER_TEMP/cemu-readback" \
+              --artifact "$RUNNER_TEMP/native" --output artifacts/readback --oracle-root immutable-oracles \
+              --native-run artifacts/readback/native-run.json --native-artifacts artifacts/readback/native-artifacts.json \
+              --provider-proof artifacts/readback
+      - name: Replay exact original app with touch, decode, 4.1M pixels and cleanup
+        if: matrix.profile == 'app'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-readback-verify/run_app.py --mode "${{ matrix.mode }}" --package "$RUNNER_TEMP/cemu-readback" \
+              --artifact "$RUNNER_TEMP/native" --output artifacts/readback --oracle-root immutable-oracles \
+              --native-run artifacts/readback/native-run.json --native-artifacts artifacts/readback/native-artifacts.json \
+              --provider-proof artifacts/readback
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-readback-replay-${{ matrix.profile }}-${{ matrix.mode }}
+          path: artifacts/readback/
+          if-no-files-found: warn
+          retention-days: 7
+  cache_verified:
+    needs: guest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PROVIDER_RUN: '53140452124'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        id: cache
+        with:
+          path: ${{ runner.temp }}/cemu-readback
+          key: cemu-trap-clear-readback-experiment-ubuntu24-x64-a6fb0a48-60fdc9e21c1699d3328910ef3d8555e47a7ccdab30ca7c606471ffb20542a8c9
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          name: cemu-trap-clear-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify the exact provider before caching after all real probes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p provider-proof
+          for endpoint in run artifacts jobs;do
+            suffix=""
+            case "$endpoint" in artifacts) suffix="/artifacts";; jobs) suffix="/jobs";;esac
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN$suffix" > "provider-proof/provider-$endpoint.json"
+          done
+          python3 -B ci/cemu-readback-verify/verify_external.py "$RUNNER_TEMP/cemu-readback" provider-proof
+          chmod 755 "$RUNNER_TEMP/cemu-readback/Cemu"
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/cemu-readback
+          key: cemu-trap-clear-readback-experiment-ubuntu24-x64-a6fb0a48-60fdc9e21c1699d3328910ef3d8555e47a7ccdab30ca7c606471ffb20542a8c9
