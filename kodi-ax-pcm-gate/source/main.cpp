@@ -13,6 +13,7 @@ int main(){
   WHBProcInit();
   const bool log=WHBLogCafeInit();
   constexpr unsigned frames=48000;
+  static_assert(std::uint64_t(pcm::max_frames)*1000000/pcm::rate<=std::numeric_limits<unsigned>::max());
   std::vector<std::int16_t> data(2*frames);
   // Impulsi isolati a bassissima ampiezza: non sono musica né un campione.
   data[2*4800]=1234;data[2*12000+1]=-2345;
@@ -35,14 +36,14 @@ int main(){
     const auto now=audio_poll();
     if(now.state==pcm::State::error||now.consumed<last){failed=true;WHBProcStopRunning();continue;}
     if(!reported&&now.consumed>0&&now.callback_count>0){
-      OSReport("KODI_WIIU_AX_PCM_PROGRESS consumed=%u left=%u right=%u callbacks=%u clock_us=%llu delay=%u\n",
-       now.consumed,now.left,now.right,now.callback_count,static_cast<unsigned long long>(now.clock_us),now.delay_frames);
+      OSReport("KODI_WIIU_AX_PCM_PROGRESS consumed=%u left=%u right=%u callbacks=%u clock_us=%u delay=%u\n",
+       now.consumed,now.left,now.right,now.callback_count,static_cast<unsigned>(now.clock_us),now.delay_frames);
       reported=true;
     }
     if(now.state==pcm::State::drained){
       drained=now.left==frames-1&&now.right==frames-1&&now.consumed==frames&&now.clock_us==1000000&&!now.delay_frames&&now.updates>3&&now.callback_count>0&&reported;
-      OSReport("KODI_WIIU_AX_PCM_DRAIN frames=%u consumed=%u left=%u right=%u callbacks=%u updates=%u clock_us=%llu delay=%u\n",
-       frames,now.consumed,now.left,now.right,now.callback_count,now.updates,static_cast<unsigned long long>(now.clock_us),now.delay_frames);
+      OSReport("KODI_WIIU_AX_PCM_DRAIN frames=%u consumed=%u left=%u right=%u callbacks=%u updates=%u clock_us=%u delay=%u\n",
+       frames,now.consumed,now.left,now.right,now.callback_count,now.updates,static_cast<unsigned>(now.clock_us),now.delay_frames);
       WHBProcStopRunning();
     }else if(OSTicksToMilliseconds(OSGetTime()-started_at)>8000){
       failed=true;aborted=audio_abort();WHBProcStopRunning();
