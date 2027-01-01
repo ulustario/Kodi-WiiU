@@ -4,6 +4,17 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#if defined(__WIIU__)
+#include <coreinit/debug.h>
+#include <whb/proc.h>
+static_assert(sizeof(void*)==4,"PPC32");
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
+#error "Wii U big endian"
+#endif
+#define SAY(s) OSReport("%s\n",s)
+#else
+#define SAY(s) std::puts(s)
+#endif
 namespace {
 struct InAdapter { const char** p; operator char**() const { return const_cast<char**>(p); } operator const char**()const{return p;} };
 bool convert(const char* from,const char* to,std::string src,std::string& dst)
@@ -40,10 +51,10 @@ bool overflow()
   return iconv_close(cd)==0&&ok;
 }
 }
-int main()
+int run()
 {
   if(_libiconv_version!=0x0111)return 1;
-  std::puts("KODI_WIIU_ICONV_VERSION value=1.17 exact=1");
+  SAY("KODI_WIIU_ICONV_VERSION value=1.17 exact=1");
   const std::string utf8="A\xf0\x9f\x8e\xae";
   const std::string utf16be("\x00\x41\xd8\x3c\xdf\xae",6),utf16le("\x41\x00\x3c\xd8\xae\xdf",6);
   const std::string utf32be("\x00\x00\x00\x41\x00\x01\xf3\xae",8),utf32le("\x41\x00\x00\x00\xae\xf3\x01\x00",8);
@@ -54,15 +65,27 @@ int main()
      !convert("UCS-4LE","UTF-8",utf32le,dst)||dst!=utf8||
      !convert("UTF-8","UTF-16BE",utf8,dst)||dst!=utf16be||
      !convert("UTF-8","UTF-16LE",utf8,dst)||dst!=utf16le)return 1;
-  std::puts("KODI_WIIU_ICONV_ENDIAN utf16be=1 utf16le=1 ucs4be=1 ucs4le=1 roundtrip=1 scalar=1f3ae");
+  SAY("KODI_WIIU_ICONV_ENDIAN utf16be=1 utf16le=1 ucs4be=1 ucs4le=1 roundtrip=1 scalar=1f3ae");
   if(!convert("CP1252","UTF-8",std::string("\x80\xe9",2),dst)||dst!="\xe2\x82\xac\xc3\xa9"||
      !convert("UTF-8","CP1252",dst,dst)||dst!=std::string("\x80\xe9",2))return 1;
-  std::puts("KODI_WIIU_ICONV_LEGACY cp1252=1 euro=1 accent=1 roundtrip=1");
+  SAY("KODI_WIIU_ICONV_LEGACY cp1252=1 euro=1 accent=1 roundtrip=1");
   errno=0;iconv_t invalid=iconv_open("X-KODI-GATE-INVALID","UTF-8");int saved=errno;
   if(invalid!=(iconv_t)-1){iconv_close(invalid);return 1;}
   if(saved!=EINVAL||!error_case(std::string("\xf0\x80\x90\x80",4),EILSEQ)||
      !error_case(std::string("\xe2\x82",2),EINVAL)||!overflow())return 1;
-  std::puts("KODI_WIIU_ICONV_ERRORS unknown_rejected=1 overlong_eilseq=1 truncated_einval=1 e2big_retry=1");
-  std::puts("KODI_WIIU_ICONV_PASS rc=0 (actual libiconv core)");
+  SAY("KODI_WIIU_ICONV_ERRORS unknown_rejected=1 overlong_eilseq=1 truncated_einval=1 e2big_retry=1");
+  SAY("KODI_WIIU_ICONV_PASS rc=0 (actual libiconv core)");
   return 0;
+}
+
+int main()
+{
+#if defined(__WIIU__)
+  WHBProcInit();
+#endif
+  const int rc=run();
+#if defined(__WIIU__)
+  WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();
+#endif
+  return rc;
 }
