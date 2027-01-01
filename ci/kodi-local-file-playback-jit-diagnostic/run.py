@@ -15,10 +15,10 @@ if hashlib.sha256(ORACLE.read_bytes()).hexdigest()!="4e74904c888b001302ddd803fbf
 spec=importlib.util.spec_from_file_location("local_file_playback_original_oracle",ORACLE)
 oracle=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(oracle)
-SOURCE="431a0c15fa38e20c901af9652c1ec77279d80d50"
-RPX_SHA="06ac15143a01eec0ece74d6c5913b9173b465af54e4a47486c8d33aa27ae78c1"
-RPX_BYTES=1371665
-HOST_LOG_SHA='823a3dd9e581c5d753b87eed3a27fb466ed76b682d14167a2152c1cd1390b70c'
+SOURCE="2d3dfa15ee67fd968cb099f372d9a56775a18dd4"
+RPX_SHA="1fca6a8681447785f49782a67031ffdb611ec95ddba4c28bb0e48bf879c1f4b9"
+RPX_BYTES=1373086
+HOST_LOG_SHA='3e54da5dc97c0ec35ebda958092c23f4688a308055cc4c0a476100ff11acfe18'
 FIXTURES={"sample.mp4":(10061,"6c0b60742cb199f82d435c61f5524b6c3e76b6d4e0d082ddb687ddcd4cd2dbbb"),"tiny.mp4":(4,"8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c"),"malformed.mp4":(64,"be4d3ed1fc5f5cfa00735b28605a975f3293fa235d23abb1d9dea380fba0fb87"),"oversize.mp4":(16777217,"1003b1b5dc078189799a1216ce0f9fbcebb94e8b6b83c58c4b03345f07f94ced")}
 
 def sha(path):

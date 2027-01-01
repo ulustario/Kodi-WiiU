@@ -20,12 +20,12 @@ jobs:
           - mode: jit
             seconds: 180
     env:
-      NATIVE_RUN: '53140801182'
-      NATIVE_ARTIFACT: '18402561120'
-      NATIVE_DIGEST: 'sha256:48c5e63e2d274d6aa1a99a7b05021feb0fd39b26a53970b41d79cf321ca414de'
-      NATIVE_SHA: '431a0c15fa38e20c901af9652c1ec77279d80d50'
-      HOST_ARTIFACT: '18401869416'
-      HOST_DIGEST: 'sha256:c0f4cbc0f68c35d9c20cf35ba1fb547c1a6b7706c54be1023268071f9ef1f570'
+      NATIVE_RUN: '53141602650'
+      NATIVE_ARTIFACT: '18402995344'
+      NATIVE_DIGEST: 'sha256:c072d0036962df7c6a2d7a39612c8d24dc552b2af2124519aac1780fd81b39c9'
+      NATIVE_SHA: '2d3dfa15ee67fd968cb099f372d9a56775a18dd4'
+      HOST_ARTIFACT: '18401623523'
+      HOST_DIGEST: 'sha256:570abf0397736997e36c6ecb685c8ef6e9c80c7f54cd21f3a782b609d8df2b02'
       PROBE_RUN: '52970184854'
       PROBE_SHA: '65b843537e458d2c490b1358cc0a4e088ce6e811'
       CEMU_SHA: '0b5909b7c634d3c2bb511ce3a702717cb208ca170f1049155db250699d36ddb8'
@@ -67,7 +67,7 @@ jobs:
           name: wiiu-kodi-local-file-playback-gate
           path: ${{ runner.temp }}/local-file-playback-input
           repository: ${{ github.repository }}
-          run-id: '53140801182'
+          run-id: '53141602650'
           github-token: ${{ github.token }}
       - name: Reuse the same-run actual host file proof
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -75,7 +75,7 @@ jobs:
           name: kodi-local-file-playback-host
           path: ${{ runner.temp }}/local-file-playback-host
           repository: ${{ github.repository }}
-          run-id: '53140801182'
+          run-id: '53141602650'
           github-token: ${{ github.token }}
       - name: Verify package and install only actual runtime ABI dependencies
         run: |
