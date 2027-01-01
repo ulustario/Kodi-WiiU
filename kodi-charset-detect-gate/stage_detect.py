@@ -33,6 +33,7 @@ def main():
     body+=exact(st,373,377,b'template<typename Str, typename Fn>',b'}')
     body+=exact(st,393,396,b'void StringUtils::ToUpper(std::string &str)',b'}')
     body+=exact(st,705,720,b'bool StringUtils::StartsWith(const std::string &str1, const char *s2)',b'}')
+    body+=exact(st,744,749,b'bool StringUtils::EndsWith(const std::string &str1, const std::string &str2)',b'}')
     body+=exact(st,751,757,b'bool StringUtils::EndsWith(const std::string &str1, const char *s2)',b'}')
     (stage/"charset_detect_original.cpp").write_bytes(body)
     lines.append("stage sha256="+hashlib.sha256(body).hexdigest())
