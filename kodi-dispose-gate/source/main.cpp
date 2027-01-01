@@ -70,7 +70,7 @@ bool gate()
   if(avcodec_version()!=LIBAVCODEC_VERSION_INT||std::strncmp(av_version_info(),"6.0.1",5)!=0)return false;
   State empty;empty.codec.Dispose();empty.codec.Dispose();
   if(!empty.cleared())return false;
-  std::puts("KODI_WIIU_DISPOSE_EMPTY actual_ffmpeg601=1 fresh_idempotent=1 hardware_null=1");
+  SAY("KODI_WIIU_DISPOSE_EMPTY actual_ffmpeg601=1 fresh_idempotent=1 hardware_null=1");
   Counter output,decoded,filtered,queued;
   State s;Ref keep_output,keep_queued;
   auto& c=s.codec;
@@ -87,12 +87,12 @@ bool gate()
   if(!keep_output.p||!keep_queued.p||av_buffersrc_add_frame_flags(c.m_pFilterIn,input.p,0)<0||
      input.p->buf[0]||av_buffer_get_ref_count(keep_output.p)!=2||av_buffer_get_ref_count(keep_queued.p)<2||
      output.freed||decoded.freed||filtered.freed||queued.freed)return false;
-  std::puts("KODI_WIIU_DISPOSE_LIVE actual_h264_open=1 three_frames=1 filter_graph=1 queued_ref_moved=1");
+  SAY("KODI_WIIU_DISPOSE_LIVE actual_h264_open=1 three_frames=1 filter_graph=1 queued_ref_moved=1");
   c.Dispose();
   if(!s.cleared()||output.freed||decoded.freed!=1||filtered.freed!=1||queued.freed||
      av_buffer_get_ref_count(keep_output.p)!=1||av_buffer_get_ref_count(keep_queued.p)!=1||
      !keep_output.p->data||!keep_queued.p->data)return false;
-  std::puts("KODI_WIIU_DISPOSE_RELEASE all_codec_pointers_null=1 decoded_filtered_freed_once=1 external_output_queued_retained=1");
+  SAY("KODI_WIIU_DISPOSE_RELEASE all_codec_pointers_null=1 decoded_filtered_freed_once=1 external_output_queued_retained=1");
   c.Dispose();if(!s.cleared()||decoded.freed!=1||filtered.freed!=1||output.freed||queued.freed)return false;
   av_buffer_unref(&keep_output.p);av_buffer_unref(&keep_queued.p);
   if(output.freed!=1||queued.freed!=1||decoded.freed!=1||filtered.freed!=1)return false;
@@ -100,18 +100,24 @@ bool gate()
   if(!attach(incomplete.codec.m_pDecodedFrame,partial))return false;
   incomplete.codec.Dispose();incomplete.codec.Dispose();
   if(!incomplete.cleared()||partial.freed!=1)return false;
-  std::puts("KODI_WIIU_DISPOSE_LIFETIME repeated_no_double_free=1 external_release_once=1 partial_allocation_cleanup=1");
+  SAY("KODI_WIIU_DISPOSE_LIFETIME repeated_no_double_free=1 external_release_once=1 partial_allocation_cleanup=1");
   return true;
 }
 }
 int main()
 {
+  #if defined(__WIIU__)
+  WHBProcInit();
+  #endif
   bool ok=!CServiceBroker::IsLoggingUp();
   if(ok)CServiceBroker::CreateLogging();
   if(ok)ok=CServiceBroker::IsLoggingUp()&&gate();
   if(CServiceBroker::IsLoggingUp())CServiceBroker::DestroyLogging();
   spdlog::shutdown();
   if(ok)ok=!CServiceBroker::IsLoggingUp();
-  std::printf("KODI_WIIU_DISPOSE_%s rc=%d (original bounded software Dispose)\n",ok?"PASS":"FAIL",ok?0:1);
+  SAY_STATUS("KODI_WIIU_DISPOSE_%s rc=%d (original bounded software Dispose)\n",ok?"PASS":"FAIL",ok?0:1);
+  #if defined(__WIIU__)
+  WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();
+  #endif
   return ok?0:1;
 }

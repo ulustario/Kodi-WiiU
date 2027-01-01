@@ -1,4 +1,4 @@
-name: Wii U Kodi original codec Dispose software ownership host gate
+name: Wii U Kodi original codec Dispose software ownership host and native gate
 on:
   workflow_dispatch:
   push:
@@ -59,5 +59,92 @@ jobs:
         with:
           name: kodi-dispose-host
           path: artifacts/dispose-host/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    needs: host
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      LOG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+      FFMPEG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi codec Dispose and dependency pins
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-settings
+          sparse-checkout: |
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h
+            xbmc/cores/VideoPlayer/DVDResource.h
+            tools/depends/target/ffmpeg/FFMPEG-VERSION
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.h
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Restore verified FFmpeg filter installed prefix
+        id: filter_cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffmpeg-filter-prefix
+          key: wiiu-ffmpeg-filter-601-ppc-f97cca81c09c-${{ hashFiles('ffmpeg-filter-gate/build.sh','ffcodec-gate/stage_ffcodec.py','ffcodec-gate/source/h264_wiiu.c','h264-gate/source/annexb_sps.h') }}
+      - name: Restore verified fmt/spdlog installed prefix
+        id: log_cache
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/kodi-platform-log-prefix
+          key: wiiu-kodi-platform-log-fmt91-spdlog110-ppc-f97cca81c09c-${{ hashFiles('kodi-platform-log-gate/build.sh','kodi-platform-log-gate/patch_spdlog.py') }}
+      - name: Build original software Dispose with real FFmpeg and CLog
+        id: build
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/kodi-dispose-gate
+          bash kodi-dispose-gate/build.sh sources/kodi-settings build/kodi-dispose-work artifacts/kodi-dispose-gate 2>&1 | tee artifacts/kodi-dispose-gate/build.log
+      - name: Save verified installed filter libraries only
+        if: success() && steps.build.outputs.filter_cache_eligible == 'true' && steps.filter_cache.outputs.cache-hit != 'true' && steps.filter_cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/ffmpeg-filter-prefix
+          key: ${{ steps.filter_cache.outputs.cache-primary-key }}
+      - name: Save verified installed logging libraries only
+        if: success() && steps.build.outputs.log_cache_eligible == 'true' && steps.log_cache.outputs.cache-hit != 'true' && steps.log_cache.outputs.cache-primary-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: build/kodi-platform-log-prefix
+          key: ${{ steps.log_cache.outputs.cache-primary-key }}
+      - name: Publish gate and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-kodi-dispose-gate
+          path: artifacts/kodi-dispose-gate/
           if-no-files-found: warn
           retention-days: 7
