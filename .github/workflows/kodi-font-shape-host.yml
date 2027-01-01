@@ -1,0 +1,54 @@
+name: Kodi original filename shaping and real FreeType host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-font-shape-gate/**'
+      - '.github/workflows/kodi-font-shape-host.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact Kodi source and dependencies
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: |
+            xbmc/guilib/GUIFont.h
+            xbmc/guilib/GUIFontTTF.h
+            xbmc/guilib/GUIFontTTF.cpp
+            xbmc/guilib/GUITextLayout.cpp
+            tools/depends/target/freetype2/FREETYPE2-VERSION
+            tools/depends/target/harfbuzz/HARFBUZZ-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install host prerequisites and exact font generator
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++ curl ca-certificates xz-utils python3-venv
+          python3 -m venv "$RUNNER_TEMP/font-tools"
+          "$RUNNER_TEMP/font-tools/bin/python" -m pip install --no-cache-dir 'fonttools==4.61.1'
+          echo "$RUNNER_TEMP/font-tools/bin" >> "$GITHUB_PATH"
+      - name: Real static FreeType and HarfBuzz, original shaped glyph path and raster
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/font-shape
+          bash kodi-font-shape-gate/build.sh sources/kodi build/font-shape-host artifacts/font-shape 2>&1 | tee artifacts/font-shape/build.log
+      - name: Preserve exact fixture and host evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-font-shape-host
+          path: artifacts/font-shape/
+          if-no-files-found: warn
+          retention-days: 7
