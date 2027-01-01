@@ -88,7 +88,7 @@ struct Decoder {
   if(io){av_freep(&io->buffer);avio_context_free(&io);}
  }
 };
-bool sdr(AVColorTransferCharacteristic trc){return trc==AVCOL_TRC_UNSPECIFIED||trc==AVCOL_TRC_BT709||trc==AVCOL_TRC_SMPTE170M||trc==AVCOL_TRC_BT470M||trc==AVCOL_TRC_BT470BG;}
+bool sdr(AVColorTransferCharacteristic trc){return trc==AVCOL_TRC_UNSPECIFIED||trc==AVCOL_TRC_BT709||trc==AVCOL_TRC_SMPTE170M||trc==AVCOL_TRC_GAMMA22||trc==AVCOL_TRC_GAMMA28;}
 bool stream_bounds(AVFormatContext* format){
  if(!format||format->nb_streams!=1)return false;
  auto* s=format->streams[0];auto* p=s->codecpar;
