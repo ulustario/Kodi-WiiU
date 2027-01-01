@@ -114,6 +114,8 @@ def run(a):
  import launcher,install_runtime_deps as deps
  if a.install_only:
   deps.CEMU_SHA=PROVIDER_SHA;deps.MANIFEST_SHA=PROVIDER_MANIFEST
+  # Screenshot richiesti: stesso installer, aggiunge il pacchetto runtime e ne registra la versione.
+  deps.TOOLS=(*deps.TOOLS,"imagemagick")
   sys.argv=[str(CI/"cemu-verified-runtime/install_runtime_deps.py"),"--package",str(a.package),"--output",str(a.output)]
   deps.main();return True
  spec=importlib.util.spec_from_file_location("sd_app_oracle",CI.parent/"kodi-local-app-sd-gate/tests/oracle.py")
