@@ -11,7 +11,7 @@ includes=(-I"$build/gui-batch-source" -I"$build/gui-batch-source/guilib" -I"$bui
  -I"$work/control" -I"$repo/kodi-control-core-gate/source" -I"$repo/kodi-control-graphics-gate/source" -I"$repo/kodi-gui-action-gate/source" -I"$repo/kodi-image-label-gate/source"
  -I"$repo/kodi-touch-keymap-gate/source" -I"$repo/kodi-vpad-touch-gate/source" -I"$repo/gate0/source" -I"$root/source" -I"$root/gui-control-local" -I"$root/gui-manager-local" -I"$root/gui-image-local"
  -I"$src/xbmc/input/actions" -I"$src/xbmc/guilib" -I"$src/xbmc" -I"$gx/include" -isystem "$prefix/include" -isystem "$repo/build/kodi-settings-xml-prefix/include")
-"${CXX_FOR_BUILD:-g++}" "${flags[@]}" "${includes[@]}" -fsyntax-only "$work/image/GUIImage-original.cpp" "$work/image/GUITexture-image-original.cpp" "$root/gui-image-local/screen.cpp"
+"${CXX_FOR_BUILD:-g++}" "${flags[@]}" -DSPDLOG_FMT_EXTERNAL "${includes[@]}" -fsyntax-only "$work/image/GUIImage-original.cpp" "$work/image/GUITexture-image-original.cpp" "$root/gui-image-local/screen.cpp"
 echo "KODI_IMAGE_UI_HOST_SYNTAX_PASS (no graphics execution)"
 # Prova CPU del vero context/projection e dei metodi base. Nessun GL fittizio.
 "${CXX_FOR_BUILD:-g++}" "${flags[@]}" "${includes[@]}" -pthread -DFMT_HEADER_ONLY -DSPDLOG_FMT_EXTERNAL -DSPDLOG_DISABLE_DEFAULT_LOGGER -DSPDLOG_NO_TLS \
