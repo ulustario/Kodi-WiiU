@@ -18,7 +18,7 @@ jobs:
       matrix:
         mode: [interp, jit]
     env:
-      NATIVE_RUN: '53145449397'
+      NATIVE_RUN: '53146885993'
       PROVIDER_RUN: '53143577786'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

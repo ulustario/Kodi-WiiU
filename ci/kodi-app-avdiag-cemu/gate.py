@@ -9,7 +9,7 @@ PINS={CI/'cemu-verified-runtime/launcher.py':'377ce16919dbc5c7e5fe3faf7d8e4f3595
  CI/'cemu-readback-views-experiment/verify_views_package.py':'77947fbfae31f00306c3b3d1250b29aae1b08262',
  CI/'cemu-readback-views-experiment/apply_readback_views_patch.py':'b1c157ae487a80fd8a1b499e1c475b5cf2fb0a37',
  CI/'cemu-readback-views-experiment/check_readback_views_logic.py':'747d80427ad92fa84b1124847142eb43c2437f47',
- CI.parent/'kodi-app-avdiag-gate/verify_guest.py':'c857a936705e53088f5f4665f4a59a7823729dc5'}
+ CI.parent/'kodi-app-avdiag-gate/verify_guest.py':'2763e7081876d72600baa52a7b36de47fad40cd6'}
 for path,want in PINS.items():
  raw=path.read_bytes()
  if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=want:raise ValueError('Oracle/provider mismatch '+str(path))
@@ -60,10 +60,10 @@ def verify_artifact(artifact,pin):
  if len(raw)!=pin['rpx_size'] or raw[:7]!=b'\x7fELF\x01\x02\x01' or raw[16:20]!=b'\xfe\x01\x00\x14' or title_id(raw)!=pin['title']:raise ValueError('RPX format/title mismatch')
  if (artifact/'source-commit.txt').read_text().splitlines()!=[pin['source']]:raise ValueError('Source mismatch')
  content_verify(artifact,artifact/'content.sha256')
- for sym in ('AXAcquireVoice','AXGetVoiceOffsets','AXQuit','kodiwiiu::audio_start(','kodiwiiu::audio_poll()','kodi_local_playback::PlayFixture(','kodi_video_present::VideoPresenter::Present(','GX2GL_Present','CDVDVideoCodecFFmpeg::GetPictureCommon('):
+ for sym in ('AXAcquireVoice','AXGetVoiceOffsets','AXQuit','kodiwiiu::audio_start(','kodiwiiu::audio_poll()','kodi_local_playback::PlayFixture(','kodi_video_present::VideoPresenter::Present(','GX2GL_Present','Display::PresentTexture(','CDVDVideoCodecFFmpeg::GetPictureCommon('):
   if sym not in (artifact/'avdiag-symbols.txt').read_text():raise ValueError('Native symbol missing '+sym)
  build=(artifact/'build.log').read_text()
- for marker in ('KODI_AVDIAG_ORACLE_SELFTEST_PASS','KODI_AVDIAG_BUILD_PASS'):
+ for marker in ('KODI_AVDIAG_ORACLE_SELFTEST_PASS','KODI_AVDIAG_SINGLE_DISPLAY_STAGE_PASS','KODI_AVDIAG_BUILD_PASS'):
   if marker not in build:raise ValueError('Build proof missing '+marker)
  return rpx
 def locked_verify(package):
@@ -103,9 +103,9 @@ def trace_check(log):
    m=copy.search(line)
    if not m or pending!=(int(m[1]),int(m[2]),int(m[3])):return False
    pending=None;count+=1
-  elif '[OSConsole] KODI_AVDIAG_MENU ' in line or '[OSConsole] KODI_AVDIAG_PIXELS ' in line:
+  elif '[OSConsole] KODI_AVDIAG_MENU ' in line or '[OSConsole] KODI_AVDIAG_PIXELS ' in line or '[OSConsole] KODI_AVDIAG_UPLOAD ' in line:
    phases.append(count);count=0
- return pending is None and count==0 and phases==[6]+[1]*8+[6]+[1]*8+[6]
+ return pending is None and count==0 and phases==[6]+[1]*8+[1]*8+[6]+[1]*8+[1]*8+[6]
 def classify(log,title,mode):
  rows=log.splitlines();raw=[];terminal=[];exits=[];titles=[]
  for i,line in enumerate(rows):
@@ -136,7 +136,7 @@ def main():
   g='CEMU_LINEAR_STAGING_GUARD match=1 src_flags=0 dst_flags=0 src_pitch=896 dst_pitch=854 src_tile=1 dst_tile=16'
   c='CEMU_LINEAR_STAGING_COPY width=854 height=480 src_flags=0 dst_flags=0 src_pitch=896 dst_pitch=854 src_tile=1 dst_tile=0'
   rows=[]
-  for n in [6]+[1]*8+[6]+[1]*8+[6]:rows.extend([g,c]*n);rows.append('[OSConsole] KODI_AVDIAG_'+('MENU ' if n==6 else 'PIXELS '))
+  for n in [6]+[1]*8+[1]*8+[6]+[1]*8+[1]*8+[6]:rows.extend([g,c]*n);rows.append('[OSConsole] KODI_AVDIAG_'+('MENU ' if n==6 else 'PIXELS '))
   assert trace_check('\n'.join(rows)) and not trace_check('\n'.join(rows[1:]))
   assert not trace_check('\n'.join(rows).replace('src_flags=0','src_flags=3',1))
   assert trace_check('\n'.join(rows).replace('src_flags=0','src_flags=3',2))
@@ -148,13 +148,16 @@ def main():
    def emit(x):lines.append('[OSConsole] '+x)
    def menu(n):
     lines.extend([g,c]*6);emit(f'KODI_AVDIAG_MENU session={n} samples=6 max_error=0 mirror=1')
-   menu(0);emit('KODI_AVDIAG_START surfaces=8 logical=854x480 rate=48000 frames=15360 prebuffered=1')
+   menu(0);emit('KODI_AVDIAG_START surfaces=1 texture=19 logical=854x480 rate=48000 frames=15360 prebuffered=1')
    for sess,num in ((1,8),(2,2)):
     emit(f'KODI_AVDIAG_TOUCH session={sess} play=1 real_route=1')
     for i,crc in enumerate(oracle.CRCS):
-     lines.extend([g,c]);emit(f'KODI_AVDIAG_PIXELS session={sess} index={i} pixels=409920 max_error=3 texture={20+i}');emit(f'KODI_AVDIAG_PREBUFFER session={sess} index={i} pts={i*40000} crc={crc}')
+     emit(f'KODI_AVDIAG_STATE session={sess} index={i} phase=before program=0 vao=0 fbo=0 gl=0');emit(f'KODI_AVDIAG_STATE session={sess} index={i} phase=after program=0 vao=0 fbo=0 gl=0');lines.extend([g,c]);emit(f'KODI_AVDIAG_PIXELS session={sess} index={i} pixels=409920 max_error=3 texture=19');emit(f'KODI_AVDIAG_PREBUFFER session={sess} index={i} pts={i*40000} crc={crc}')
     for x in BRIDGE:emit(x)
-    emit(f'KODI_AVDIAG_DECODE session={sess} ok=1 decoded=8 rendered=8 retained=1 released=1');emit(oracle.READY)
+    emit(f'KODI_AVDIAG_DECODE session={sess} ok=1 decoded=8 rendered=8 retained=1 released=1')
+    for i in range(8):
+     lines.extend([g,c]);emit(f'KODI_AVDIAG_UPLOAD session={sess} index={i} texture={20+i} bytes=1639680 differences=0 gl=0')
+    emit(f'KODI_AVDIAG_UPLOAD_RESTORE session={sess} texture=19 ok=1');emit(oracle.READY)
     for i in range(num):
      for stage,off in (('BEFORE',48),('AFTER',576)):
       n=i*1920+off;emit(f'KODI_AVDIAG_{stage} session={sess} index={i} sample={n} left={n} right={n} clock={n*1000000//48000} delay={15360-n}')
@@ -173,7 +176,7 @@ def main():
    for i in range(len(lines)):assert not test(lines[:i]+lines[i+1:])
    assert not classify('\n'.join(lines),title,'jit' if mode=='interp' else 'interp')
    assert not test(lines+['CEMU_PPC_TRAP_TAKEN'])
-  print('KODI_AVDIAG_REAL_STAGING_TRACE_SELFTEST_PASS 34 pairs');return 0
+  print('KODI_AVDIAG_REAL_STAGING_TRACE_SELFTEST_PASS 50 pairs');return 0
  if not all((a.mode,a.package,a.artifact,a.output,a.native_run,a.native_artifacts,a.provider_run,a.provider_artifacts,a.pin,a.deps_proof)):p.error('immutable inputs required')
  pin=json.loads(a.pin.read_text())
  verify_run(json.loads(a.native_run.read_text()),json.loads(a.native_artifacts.read_text()),pin['run'],pin['source'],pin['artifact'],'wiiu-app-avdiag',pin['zip_sha'])
@@ -192,6 +195,6 @@ def main():
  host=result['host_process_rc']==0 and result['harness_reason'] in ('GUEST_TERMINAL','EMULATOR_EXITED') and (result['harness_reason']=='GUEST_TERMINAL' or not result['host_stopped_by_harness'])
  ok=ok and host and (result['cemu_sha256'],result['manifest_sha256'])==expected and locked_verify(a.package)==expected
  summary=dict(ok=ok,mode=a.mode,native_source=pin['source'],rpx_sha256=pin['hashes'][rpx.name],provider_run=PROVIDER_RUN,prebuffered_submission_only=True,realtime_decode_verified=False,physical_sync_verified=False,host_verified=host,real_staging_copy_verified=trace_check(log),runtime=result)
- if ok:summary.update(pixels_verified=6558720,video_submissions=10,actual_ax_clock_deadline_verified=True,guest_exit=0)
+ if ok:summary.update(pixels_verified=6558720,uploaded_bytes_verified=26234880,video_submissions=10,actual_ax_clock_deadline_verified=True,guest_exit=0)
  (out/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary,indent=2));return 0 if ok else 1
 if __name__=='__main__':raise SystemExit(main())
