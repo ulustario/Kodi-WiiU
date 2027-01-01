@@ -88,6 +88,19 @@ def main():
         b'#endif /* statvfs conversion shared by both genuine APIs */\n\n#if defined(HAVE_FSTATVFS) && defined(HAVE_SYS_STATVFS_H)\n' + boundary, 1)
     posix.write_bytes(after)
     proofs += [f'Modules/posixmodule.c original_sha256={sha(before)} staged_sha256={sha(after)}']
+    # Newlib exposes _timezone/_daylight, and already provides POSIX tzname.
+    # Retain actual C library values and all of the original timezone logic.
+    tm = a.source / 'Modules/timemodule.c'
+    before = tm.read_bytes()
+    if sha(before) != '8cf17c2685d46194ca85476b2d40ca3ec70a36a2c1ab9ca23639dde6fe119ab1':
+        raise ValueError('Wrong source hash Modules/timemodule.c')
+    needle = b'#  define _Py_tzname _tzname\n#else\n#  define _Py_timezone timezone'
+    if before.count(needle) != 1:
+        raise ValueError('Unexpected CPython 3.11.7 timezone symbol mapping')
+    after = before.replace(needle,
+        b'#  define _Py_tzname _tzname\n#elif defined(__WIIU__)\n#  define _Py_timezone _timezone\n#  define _Py_daylight _daylight\n#  define _Py_tzname tzname\n#else\n#  define _Py_timezone timezone', 1)
+    tm.write_bytes(after)
+    proofs += [f'Modules/timemodule.c original_sha256={sha(before)} staged_sha256={sha(after)}']
     # Explicit exclusion of network/crypto, dynamic native add-on loading and
     # subprocess in this offline proof. Required CPython bootstrap modules are not replaced.
     setup = a.source / 'Modules/Setup.local'

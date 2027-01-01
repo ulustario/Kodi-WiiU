@@ -80,6 +80,18 @@ configure reale trova `statvfs` ma non `fstatvfs`. Il helper è ora condiviso
 quando esiste almeno una delle API; il metodo `fstatvfs` resta sotto il suo
 controllo originale. Nessuna API del sistema viene simulata.
 
+### Terzo blocco: nomi delle variabili timezone newlib
+
+La compilazione nativa è avanzata oltre `faulthandler` e `statvfs`; in
+`timemodule.c` mancano i nomi non prefissati `timezone` e `daylight`.
+La [time.h originale newlib](https://github.com/devkitPro/newlib/blob/master/newlib/libc/include/time.h)
+dichiara `_timezone`, `_daylight` e l'alias POSIX `tzname`. Solo su Wii U si
+mappano i primi due nomi reali, lasciando intatta la logica temporale CPython.
+Un test C11 con la configurazione originale del target verifica compilazione
+**e linking** dei tre simboli e `tzset` prima dell'interprete: non ne simula
+valori o comportamento, e non promette ancora la correttezza dell'orologio
+su hardware.
+
 ## Requisiti Kodi reali: integrazione successiva, non simulata
 
 1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)

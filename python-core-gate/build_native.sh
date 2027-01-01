@@ -57,6 +57,24 @@ C
 "$ppc-gcc" -std=c11 $flags -I"$DEVKITPRO/wut/include" -I"$work/target" -I"$src/Include" \
   -c "$work/ssize-abi.c" -o "$work/ssize-abi.o" > "$out/target-ssize-abi.log" 2>&1
 printf 'KODI_PY_CORE_SSIZE_ABI_PASS signed=1 bytes=4 max=2147483647 min=-2147483648\n' | tee -a "$out/target-ssize-abi.log"
+# Verify real newlib timezone declarations AND linker symbols under the same
+# feature configuration as CPython; this binary is a build-only ABI check.
+cat > "$work/timezone-abi.c" <<'C'
+#include "pyconfig.h"
+#include <time.h>
+static long *volatile offset = &_timezone;
+static int *volatile daylight_flag = &_daylight;
+static char **volatile names = tzname;
+int main(void)
+{
+    tzset();
+    return (*offset != 0) || (*daylight_flag != 0) || (names[0] != 0);
+}
+C
+"$ppc-gcc" -std=c11 -Werror=implicit-function-declaration -O2 $flags -I"$DEVKITPRO/wut/include" -I"$work/target" \
+  -specs="$DEVKITPRO/wut/share/wut.specs" -L"$DEVKITPRO/wut/lib" "$work/timezone-abi.c" -lwut -lm \
+  -o "$work/timezone-abi.elf" > "$out/target-timezone-abi.log" 2>&1
+printf 'KODI_PY_CORE_TIMEZONE_ABI_LINK_PASS platform=newlib timezone=_timezone daylight=_daylight tzname=posix\n' | tee -a "$out/target-timezone-abi.log"
 make -C "$work/target" -j"$(nproc)" libpython3.11.a > "$out/target-build.log" 2>&1
 lib="$work/target/libpython3.11.a"
 "$ppc-readelf" -h "$lib" > "$out/target-archive-headers.txt"
