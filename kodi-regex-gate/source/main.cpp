@@ -44,15 +44,20 @@ bool gate()
   CRegExp uncompiled;
   if(uncompiled.RegFind("text")!=-1||uncompiled.IsCompiled())return false;
   std::puts("KODI_WIIU_PCRE_NEGATIVE uncompiled_rejected=1");
-  Xml xml;
-  if(!xml.InternalParse("<r>A & B &bogus; &amp; &#x3F; &#0063; &lt;</r>",TIXML_ENCODING_UTF8)||
-     xml.Error()||!xml.RootElement()||!xml.RootElement()->GetText()||
-     std::string(xml.RootElement()->GetText())!="A & B &bogus; & ? ? <")return false;
+  const std::string entities="<r>A & B &bogus; &amp; &#x3F; &#0063; &lt;</r>";
+  const std::string expected="A & B &bogus; & ? ? <";
+  Xml exact,xml;
+  // TinyXML1 SkipWhiteSpace returns null at exact end of input.
+  // The original InternalParse forwards its pointer test, even when Error()==false.
+  if(exact.InternalParse(entities,TIXML_ENCODING_UTF8)||exact.Error()||
+     !exact.RootElement()||!exact.RootElement()->GetText()||expected!=exact.RootElement()->GetText())return false;
+  if(!xml.InternalParse(entities+"\n",TIXML_ENCODING_UTF8)||xml.Error()||
+     !xml.RootElement()||!xml.RootElement()->GetText()||expected!=xml.RootElement()->GetText())return false;
   Xml clean,bad;
-  if(!clean.InternalParse("<r>simple</r>",TIXML_ENCODING_UTF8)||clean.Error()||
+  if(!clean.InternalParse("<r>simple</r>\n",TIXML_ENCODING_UTF8)||clean.Error()||
      std::string(clean.RootElement()->GetText())!="simple"||
-     bad.InternalParse("<r><x></r>",TIXML_ENCODING_UTF8)||!bad.Error())return false;
-  std::puts("KODI_WIIU_PCRE_XML original_entity_repair=1 valid_entities=1 bare_amp=1 unknown_entity=1 malformed_rejected=1 explicit_utf8=1");
+     bad.InternalParse("<r><x></r>\n",TIXML_ENCODING_UTF8)||!bad.Error())return false;
+  std::puts("KODI_WIIU_PCRE_XML original_entity_repair=1 valid_entities=1 bare_amp=1 unknown_entity=1 malformed_rejected=1 explicit_utf8=1 exact_end_false_no_error=1 trailing_ws_true=1");
   return true;
 }
 }

@@ -13,7 +13,7 @@ PREFIX+"UTF8 ascii=1 widths=1,2,3,4 overlong_rejected=1 truncated_rejected=1 res
 PREFIX+"UTF8_ORIGINAL_DIVERGENCE f0_valid_rejected=1 f0_overlong_accepted=1",
 ERROR,
 PREFIX+"NEGATIVE uncompiled_rejected=1",
-PREFIX+"XML original_entity_repair=1 valid_entities=1 bare_amp=1 unknown_entity=1 malformed_rejected=1 explicit_utf8=1",
+PREFIX+"XML original_entity_repair=1 valid_entities=1 bare_amp=1 unknown_entity=1 malformed_rejected=1 explicit_utf8=1 exact_end_false_no_error=1 trailing_ws_true=1",
 PREFIX+"PASS rc=0 (original regex UTF8 and XML entity repair)"
 ]
 LOG=re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} T:\s*\d+\s+([A-Za-z]+) <([^>]+)>: (.*)$")
