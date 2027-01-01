@@ -10,6 +10,9 @@
 #include "ServiceBroker.h"
 #include <gl/gl.h>
 #include <gx2gl/present.h>
+#if defined(KODI_LOCAL_APP_SELFTEST)
+#include <gx2/texture.h>
+#endif
 #include <gx2gl/shader_cache.h>
 #include <coreinit/debug.h>
 #include <coreinit/time.h>
@@ -34,6 +37,72 @@ using namespace kodi_local_playback;
 constexpr char fixturePath[]="fs:/vol/content/xbt-fixtures";
 using Clock=std::chrono::steady_clock;
 bool Running(){return WHBProcIsRunning()&&ProcUIInForeground();}
+#if defined(KODI_LOCAL_APP_SELFTEST)
+// Diagnostica indipendente dal controllo pixel originale: non seleziona
+// nessuna dimensione alternativa, non modifica il risultato dell'oracolo.
+void ReportSurface(const char* stage,GLuint texture){
+ const auto* gx=gl_get_gx2_texture(texture);
+ if(!gx){OSReport("KODI_APP_DIAG_SURFACE stage=%s texture=%u unavailable=1\n",stage,unsigned(texture));return;}
+ const auto& g=gx->surface;
+ OSReport("KODI_APP_DIAG_SURFACE stage=%s texture=%u width=%u height=%u pitch=%u tile=%u format=%x use=%x bytes=%u\n",
+  stage,unsigned(texture),unsigned(g.width),unsigned(g.height),unsigned(g.pitch),unsigned(g.tileMode),unsigned(g.format),unsigned(g.use),unsigned(g.imageSize));
+}
+bool ProbeReadback(const char* stage){
+ if(glGetError()!=GL_NO_ERROR){OSReport("KODI_APP_DIAG_STATE stage=%s preexisting_error=1\n",stage);return false;}
+ GLint draw=0,read=0,bound=0,vp[4]{};
+ GLfloat clear[4]{};
+ GLboolean mask[4]{};
+ const GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);
+ glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
+ glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
+ glGetIntegerv(GL_TEXTURE_BINDING_2D,&bound);
+ glGetIntegerv(GL_VIEWPORT,vp);
+ glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+ glGetBooleanv(GL_COLOR_WRITEMASK,mask);
+ if(glGetError()!=GL_NO_ERROR){OSReport("KODI_APP_DIAG_STATE stage=%s capture_error=1\n",stage);return false;}
+ glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+ constexpr int widths[]={32,854,896},heights[]={32,480,480};
+ constexpr int expected[]={32,128,223,255};
+ for(unsigned k=0;k<3;++k){
+  const int w=widths[k],h=heights[k];
+  GLuint texture=0,fbo=0;
+  glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+  glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture,0);
+  const GLenum status=glCheckFramebufferStatus(GL_FRAMEBUFFER),setup=glGetError();
+  ReportSurface(stage,texture);
+  unsigned maxError=255;
+  if(texture&&fbo&&status==GL_FRAMEBUFFER_COMPLETE&&setup==GL_NO_ERROR){
+   glViewport(0,0,w,h);glClearColor(.125f,.5f,.875f,1.f);glClear(GL_COLOR_BUFFER_BIT);glFinish();
+   maxError=0;
+   const int x[]={0,w/2,w-1},y[]={0,h/2,h-1};
+   for(unsigned j=0;j<3;++j){
+    std::array<unsigned char,4> got{};
+    glReadPixels(x[j],y[j],1,1,GL_RGBA,GL_UNSIGNED_BYTE,got.data());
+    for(unsigned c=0;c<4;++c)maxError=std::max(maxError,unsigned(std::abs(int(got[c])-expected[c])));
+    OSReport("KODI_APP_DIAG_SENTINEL stage=%s size=%dx%d x=%d y=%d rgba=%u,%u,%u,%u\n",
+     stage,w,h,x[j],y[j],unsigned(got[0]),unsigned(got[1]),unsigned(got[2]),unsigned(got[3]));
+   }
+  }
+  const GLenum err=glGetError();
+  OSReport("KODI_APP_DIAG_READBACK stage=%s size=%dx%d fbo=%x setup=%x gl=%x max_error=%u\n",
+   stage,w,h,unsigned(status),unsigned(setup),unsigned(err),maxError);
+  glBindFramebuffer(GL_FRAMEBUFFER,0);if(fbo)glDeleteFramebuffers(1,&fbo);
+  if(texture)glDeleteTextures(1,&texture);
+ }
+ glBindFramebuffer(GL_DRAW_FRAMEBUFFER,GLuint(draw));glBindFramebuffer(GL_READ_FRAMEBUFFER,GLuint(read));
+ glBindTexture(GL_TEXTURE_2D,GLuint(bound));glViewport(vp[0],vp[1],vp[2],vp[3]);
+ glClearColor(clear[0],clear[1],clear[2],clear[3]);glColorMask(mask[0],mask[1],mask[2],mask[3]);
+ if(scissor)glEnable(GL_SCISSOR_TEST);else glDisable(GL_SCISSOR_TEST);
+ const GLenum restored=glGetError();
+ OSReport("KODI_APP_DIAG_STATE stage=%s viewport=%d,%d,%d,%d draw=%d read=%d restore_gl=%x\n",
+  stage,vp[0],vp[1],vp[2],vp[3],draw,read,unsigned(restored));
+ return restored==GL_NO_ERROR;
+}
+#endif
 class Application {
 public:
  AppSettings settings;
@@ -59,10 +128,22 @@ public:
     {31,13,7,255},{96,160,224,255},{220,90,30,255}};
   unsigned maxError=0;
   glBindFramebuffer(GL_FRAMEBUFFER,display.Framebuffer());
+  GLint texture=0,vp[4]{};
+  glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&texture);
+  glGetIntegerv(GL_VIEWPORT,vp);ReportSurface("menu",GLuint(texture));
+  OSReport("KODI_APP_DIAG_MENU viewport=%d,%d,%d,%d fbo=%u\n",vp[0],vp[1],vp[2],vp[3],display.Framebuffer());
   for(unsigned i=0;i<6;++i){
    std::array<unsigned char,4> got{};
    glReadPixels(xs[i],ys[i],1,1,GL_RGBA,GL_UNSIGNED_BYTE,got.data());
+   OSReport("KODI_APP_DIAG_MENU_ROI index=%u x=%d y=%d rgba=%u,%u,%u,%u expected=%u,%u,%u,%u\n",
+    i,xs[i],ys[i],unsigned(got[0]),unsigned(got[1]),unsigned(got[2]),unsigned(got[3]),
+    unsigned(expected[i][0]),unsigned(expected[i][1]),unsigned(expected[i][2]),unsigned(expected[i][3]));
    for(unsigned c=0;c<4;++c)maxError=std::max(maxError,unsigned(std::abs(int(got[c])-int(expected[i][c]))));
+  }
+  for(unsigned i=0;i<2;++i){
+   const int x=i?27:1,y=i?240:1;std::array<unsigned char,4> got{};
+   glReadPixels(x,y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,got.data());
+   OSReport("KODI_APP_DIAG_MENU_CONTROL x=%d y=%d rgba=%u,%u,%u,%u\n",x,y,unsigned(got[0]),unsigned(got[1]),unsigned(got[2]),unsigned(got[3]));
   }
   const GLenum uiError=glGetError();
   if(uiError!=GL_NO_ERROR||maxError>3){OSReport("KODI_LOCAL_APP_MENU_PIXELS_FAIL max_error=%u gl=%x\n",maxError,unsigned(uiError));return false;}
@@ -76,10 +157,19 @@ public:
   OSReport("KODI_LOCAL_APP_SETTINGS original=1 loaded=1 autoplay=0 writes=0\n");
   displayLive=display.Start();
   if(!displayLive)return false;
+#if defined(KODI_LOCAL_APP_SELFTEST)
+  if(!ProbeReadback("before-ui"))return false;
+#endif
   screenLive=screen.Init(display.Framebuffer(),Display::Width,Display::Height,fixturePath);
   if(!screenLive)return false;
+#if defined(KODI_LOCAL_APP_SELFTEST)
+  if(!ProbeReadback("after-ui"))return false;
+#endif
   videoLive=video.Init();
   if(!videoLive)return false;
+#if defined(KODI_LOCAL_APP_SELFTEST)
+  if(!ProbeReadback("after-video"))return false;
+#endif
   if(!Menu())return false;
   OSReport("KODI_LOCAL_APP_MENU original=1 menu_presents=1 fbo=854x480\n");
   return true;
