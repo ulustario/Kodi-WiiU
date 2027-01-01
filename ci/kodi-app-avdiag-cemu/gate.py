@@ -9,7 +9,7 @@ PINS={CI/'cemu-verified-runtime/launcher.py':'377ce16919dbc5c7e5fe3faf7d8e4f3595
  CI/'cemu-readback-views-experiment/verify_views_package.py':'77947fbfae31f00306c3b3d1250b29aae1b08262',
  CI/'cemu-readback-views-experiment/apply_readback_views_patch.py':'b1c157ae487a80fd8a1b499e1c475b5cf2fb0a37',
  CI/'cemu-readback-views-experiment/check_readback_views_logic.py':'747d80427ad92fa84b1124847142eb43c2437f47',
- CI.parent/'kodi-app-avdiag-gate/verify_guest.py':'378d7ed59157cf6016a0fb75b0f3e059df8c5007'}
+ CI.parent/'kodi-app-avdiag-gate/verify_guest.py':'db19cce8ef8928ba889e5fdb4d3035c9b996fc30'}
 for path,want in PINS.items():
  raw=path.read_bytes()
  if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=want:raise ValueError('Oracle/provider mismatch '+str(path))
@@ -164,7 +164,7 @@ def main():
    for sess,num in ((1,8),(2,2)):
     emit(f'KODI_AVDIAG_TOUCH session={sess} play=1 real_route=1')
     for i,crc in enumerate(oracle.CRCS):
-     emit(f'KODI_AVDIAG_STATE session={sess} index={i} phase=before program=0 vao=0 fbo=0 gl=0');emit(f'KODI_AVDIAG_STATE session={sess} index={i} phase=after program=0 vao=0 fbo=0 gl=0');lines.extend([g,c]);emit(f'KODI_AVDIAG_READBACK_RESTORE session={sess} index={i} draw=0 read=0 gl=0');emit(f'KODI_AVDIAG_PIXELS session={sess} index={i} pixels=409920 max_error=3 texture=19');emit(f'KODI_AVDIAG_PREBUFFER session={sess} index={i} pts={i*40000} crc={crc}')
+     emit(f'KODI_AVDIAG_STATE session={sess} index={i} phase=before program=0 vao=0 fbo=0 gl=0');emit(f'KODI_AVDIAG_STATE session={sess} index={i} phase=after program=0 vao=0 fbo=0 gl=0');lines.extend([g,c]);emit(f'KODI_AVDIAG_READBACK_RESTORE session={sess} index={i} draw=0 read=0 gl=0');emit(f'KODI_AVDIAG_PIXELS session={sess} index={i} pixels=409920 max_error=3 texture=19');emit(f'KODI_AVDIAG_PREBUFFER session={sess} index={i} pts={i*40000} crc={crc}');emit(f'KODI_AVDIAG_BOUNDARY session={sess} index={i} rc=0 gl=0 video_mirror=0')
     for x in BRIDGE:emit(x)
     emit(f'KODI_AVDIAG_DECODE session={sess} ok=1 decoded=8 rendered=8 retained=1 released=1')
     for i in range(8):
@@ -207,7 +207,7 @@ def main():
  log=result.pop('log');ok=classify(log,pin['title'],a.mode)
  host=result['host_process_rc']==0 and result['harness_reason'] in ('GUEST_TERMINAL','EMULATOR_EXITED') and (result['harness_reason']=='GUEST_TERMINAL' or not result['host_stopped_by_harness'])
  ok=ok and host and (result['cemu_sha256'],result['manifest_sha256'])==expected and locked_verify(a.package)==expected
- summary=dict(ok=ok,mode=a.mode,native_source=pin['source'],rpx_sha256=pin['hashes'][rpx.name],provider_run=PROVIDER_RUN,prebuffered_submission_only=True,immutable_fbo_restore_replay=True,realtime_decode_verified=False,physical_sync_verified=False,host_verified=host,real_staging_copy_verified=trace_check(log),runtime=result)
- if ok:summary.update(pixels_verified=6558720,uploaded_bytes_verified=26234880,video_submissions=10,actual_ax_clock_deadline_verified=True,guest_exit=0)
+ summary=dict(ok=ok,mode=a.mode,native_source=pin['source'],rpx_sha256=pin['hashes'][rpx.name],provider_run=PROVIDER_RUN,prebuffered_submission_only=True,offscreen_boundary_before_audio=True,realtime_decode_verified=False,physical_sync_verified=False,host_verified=host,real_staging_copy_verified=trace_check(log),runtime=result)
+ if ok:summary.update(pixels_verified=6558720,uploaded_bytes_verified=26234880,offscreen_frame_boundaries=16,video_submissions=10,actual_ax_clock_deadline_verified=True,guest_exit=0)
  (out/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary,indent=2));return 0 if ok else 1
 if __name__=='__main__':raise SystemExit(main())
