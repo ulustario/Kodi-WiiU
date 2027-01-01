@@ -1,0 +1,87 @@
+name: Wii U SMB2/3 upstream static archive (compile only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-smb2-build-gate/**'
+      - '.github/workflows/wiiu-kodi-smb2-build-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact upstream libsmb2 7.0.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: sahlberg/libsmb2
+          ref: 62a861a043fadb69ee375464efb17e94099f8f76
+          path: sources/libsmb2
+          persist-credentials: false
+      - name: Checkout exact original Kodi Omega VFS for source audit only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/vfs.smb2
+          ref: cb5f09c2f34c22bbf65339d5fe23cba3e5e194b9
+          path: sources/vfs.smb2
+          persist-credentials: false
+      - name: Offline upstream UTF-8/FILETIME and integer-width model only
+        run: bash kodi-smb2-build-gate/host.sh sources/libsmb2 sources/vfs.smb2 artifacts/smb2-host
+      - name: Preserve pure host evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-smb2-host-offline
+          path: artifacts/smb2-host/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact upstream libsmb2 7.0.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: sahlberg/libsmb2
+          ref: 62a861a043fadb69ee375464efb17e94099f8f76
+          path: sources/libsmb2
+          persist-credentials: false
+      - name: Checkout exact original Kodi Omega VFS for source audit only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/vfs.smb2
+          ref: cb5f09c2f34c22bbf65339d5fe23cba3e5e194b9
+          path: sources/vfs.smb2
+          persist-credentials: false
+      - name: Install only CMake, Ninja and source audit dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f /etc/apt/sources.list.d/devkitpro.list
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build python3
+      - name: Build only unchanged upstream static PPC32 archive and API contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/smb2-native
+          bash kodi-smb2-build-gate/build.sh sources/libsmb2 sources/vfs.smb2 build/smb2-wiiu artifacts/smb2-native 2>&1 | tee artifacts/smb2-native/build.log
+      - name: Preserve compile-only archive and source/license evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-smb2-static-build-only
+          path: artifacts/smb2-native/
+          if-no-files-found: warn
+          retention-days: 7
