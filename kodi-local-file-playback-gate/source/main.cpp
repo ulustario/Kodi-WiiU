@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "local_file_playback.h"
+#if defined(__WIIU__)
+#include "../tests/packet_bounds_vectors.h"
+#endif
 #include "fixture_h264.h"
 #include <cmath>
 #include <cstdint>
@@ -99,7 +102,9 @@ bool gate(const char* root){
 }
 }
 #if defined(__WIIU__)
-int main(){WHBProcInit();bool mounted=WHBMountSdCard();bool ok=false;
+int main(){WHBProcInit();const auto bounds=kodi_local_file_playback::packet_bounds_test::Run();
+ if(!bounds.ok){OUT("KODI_WIIU_LOCAL_FILE_DIAG packet_bounds_test checks=%u mask=%u want=%u\n",bounds.checks,bounds.actual,bounds.expected);SAY("KODI_WIIU_LOCAL_FILE_FAIL rc=1 (bounded local file)");WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();return 1;}
+ bool mounted=WHBMountSdCard();bool ok=false;
  if(mounted){const char* path=WHBGetSdCardMountPath();if(path&&std::strncmp(path,"/vol/",5)==0){SAY("KODI_WIIU_LOCAL_FILE_SD_MOUNT real_whb_mount=1");ok=gate(nullptr);}bool unmounted=WHBUnmountSdCard();ok=ok&&unmounted;if(unmounted)SAY("KODI_WIIU_LOCAL_FILE_SD_UNMOUNT real_whb_unmount=1");}
  OUT("KODI_WIIU_LOCAL_FILE_%s rc=%d (bounded local file)\n",ok?"PASS":"FAIL",ok?0:1);WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();return ok?0:1;}
 #else

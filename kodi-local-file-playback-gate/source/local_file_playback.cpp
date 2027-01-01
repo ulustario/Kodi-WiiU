@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "local_file_playback.h"
+#include "packet_bounds.h"
 #if defined(__WIIU__)
 #include <whb/sdcard.h>
 #if defined(KODI_LOCAL_FILE_FAILURE_DIAG)
@@ -40,6 +41,8 @@ uint64_t double_bits(double x){uint64_t v=0;std::memcpy(&v,&x,sizeof(v));return 
 constexpr int64_t MAX_BYTES=16*1024*1024,MAX_US=10000000;
 constexpr int MAX_W=1280,MAX_H=720,MAX_FRAMES=300,MAX_PACKET=1024*1024,IO_BUFFER=4096;
 constexpr AVRational MICRO={1,AV_TIME_BASE};
+static_assert(MAX_FRAMES*2==packet_bounds::MaxPacketCount&&MAX_PACKET==packet_bounds::MaxPacketBytes);
+static_assert(AV_NOPTS_VALUE==INT64_MIN);
 bool safe_relative(const char* path){
  if(!path)return false;
  const size_t n=strnlen(path,193);if(n<5||n>192||std::strcmp(path+n-4,".mp4"))return false;
@@ -198,8 +201,10 @@ int decode(State& s,FileIo& io,Decoder& d,bool& unsupported){
  rc=avcodec_open2(d.codec,codec,nullptr);if(rc<0)return rc;
  unsigned packets=0;
  while((rc=av_read_frame(d.format,d.packet))>=0){
-  if(++packets>MAX_FRAMES*2||d.packet->stream_index!=0||d.packet->size<=0||d.packet->size>MAX_PACKET||!d.packet->data||d.packet->pts==AV_NOPTS_VALUE||d.packet->dts==AV_NOPTS_VALUE||d.packet->duration<=0){
-   SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_input packets=%u stream=%d size=%d data=%u\n",packets,d.packet->stream_index,d.packet->size,static_cast<unsigned>(d.packet->data!=nullptr));
+  ++packets;
+  const std::uint32_t input_mask=packet_bounds::InputMask(packets,d.packet->stream_index,d.packet->size,d.packet->data!=nullptr,d.packet->pts,d.packet->dts,d.packet->duration);
+  if(input_mask!=0){
+   SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_input mask=%02x packets=%u stream=%d size=%d data=%u\n",static_cast<unsigned>(input_mask),packets,d.packet->stream_index,d.packet->size,static_cast<unsigned>(d.packet->data!=nullptr));
    SD_DIAG(s,"KODI_WIIU_LOCAL_FILE_DIAG stage=packet_input_ts pts=%08x:%08x dts=%08x:%08x duration=%08x:%08x\n",hi64(static_cast<uint64_t>(d.packet->pts)),lo64(static_cast<uint64_t>(d.packet->pts)),hi64(static_cast<uint64_t>(d.packet->dts)),lo64(static_cast<uint64_t>(d.packet->dts)),hi64(static_cast<uint64_t>(d.packet->duration)),lo64(static_cast<uint64_t>(d.packet->duration)));
    return AVERROR_INVALIDDATA;
   }

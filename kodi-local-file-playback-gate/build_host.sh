@@ -14,6 +14,10 @@ python3 -B "$repo/kodi-local-playback-gate/stage_local_playback.py" "$src" "$wor
 cp "$work/staged/"{source-proof.txt,picture-source-proof.txt,LICENSE.LGPL-2.1-or-later} "$out/"
 [[ "$(git -c safe.directory="$repo" -C "$repo" hash-object kodi-local-playback-gate/source/local_playback.h)" == 4a7a88822dc80fa529f2cfb696c7d7caff2698fa ]]
 python3 -B "$root/generate_fixtures.py" "$repo/ffcodec-mp4-gate/source/fixture_mp4.h" "$work/fixtures"
+g++ -std=c++17 -O2 -Wall -Wextra -Werror "$root/tests/packet_bounds_host.cpp" -o "$work/packet-bounds-host"
+"$work/packet-bounds-host" | tee "$out/packet-bounds-host.log"
+grep -Fx 'KODI_PACKET_BOUNDS_ORACLE_PASS checks=101066' "$out/packet-bounds-host.log"
+(cd "$root" && sha256sum source/packet_bounds.h tests/packet_bounds_vectors.h > "$out/packet-bounds-source-proof.txt")
 # Exact upstream FFmpeg6.0.1, no network/protocols or hardware decoder.
 [[ "$(git -c safe.directory="$src" -C "$src" hash-object tools/depends/target/ffmpeg/FFMPEG-VERSION)" == f2ba09402e25a7b749eb44dbc132aea1cf59125b ]]
 tmp="$(mktemp -d "$work/ffmpeg.XXXXXX")";mkdir "$tmp/source" "$tmp/build"

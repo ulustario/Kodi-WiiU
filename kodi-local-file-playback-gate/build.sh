@@ -56,5 +56,10 @@ printf '%s\n' "$head" > "$out/source-commit.txt"
 for symbol in 'VideoPicture::CopyRef(' 'VideoPicture::Reset()' 'CDVDVideoCodecFFmpeg::GetPictureCommon(' av_frame_move_ref 'CVideoBufferPoolFFmpeg::Get()' 'CConvertMatrix::GetYuvMat()' 'kodi_local_file_playback::PlayMountedSdFile(' avformat_open_input avio_alloc_context avcodec_send_packet avcodec_receive_frame OSInitMutex OSLockMutex OSUnlockMutex WHBMountSdCard WHBGetSdCardMountPath WHBUnmountSdCard FSGetMountSource FSMount FSUnmount fopen fread fseek fstat fclose; do
     grep -F "$symbol" "$out/linked-symbols.txt" >/dev/null
 done
+(cd "$root" && sha256sum source/packet_bounds.h tests/packet_bounds_vectors.h > "$out/packet-bounds-source-proof.txt")
+mapfile -t packet_symbols < <("$DEVKITPPC/bin/powerpc-eabi-nm" "${output_files[0]}" | awk '$NF ~ /^_ZN24kodi_local_file_playback12_GLOBAL__N_1L9play_path/ {print $NF}')
+[[ "${#packet_symbols[@]}" -eq 1 ]]
+"$DEVKITPPC/bin/powerpc-eabi-objdump" -d --disassemble="${packet_symbols[0]}" "${output_files[0]}" > "$out/packet-input-disassembly.txt"
+grep -F "<${packet_symbols[0]}>:" "$out/packet-input-disassembly.txt"
 python3 -B "$root/tests/oracle.py" --self-test
 echo "KODI_WIIU_LOCAL_FILE_BUILD_PASS (native execution not tested)"
