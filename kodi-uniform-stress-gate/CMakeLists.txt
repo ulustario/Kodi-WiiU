@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+cmake_minimum_required(VERSION 3.13)
+project(kodi_uniform_stress LANGUAGES C CXX)
+if(NOT CAFEOS OR NOT CMAKE_CROSSCOMPILING)
+ message(FATAL_ERROR "Usare WiiU.cmake ufficiale")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+foreach(v KODI_ROOT GX2GL_ROOT GX2GL_CAFEGLSL_ROOT)
+ if(NOT DEFINED ${v})
+  message(FATAL_ERROR "Manca ${v}")
+ endif()
+endforeach()
+get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${REPO}/gate-gl/provider_trace.py"
+ "${GX2GL_CAFEGLSL_ROOT}" "${GX2GL_ROOT}" "${CMAKE_BINARY_DIR}/provider-trace.json" --verify
+ RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+ message(FATAL_ERROR "Staging diagnostico dei provider non verificato")
+endif()
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${REPO}/kodi-video-present-gate/stage_video.py"
+ "${KODI_ROOT}" "${CMAKE_BINARY_DIR}/video-generated" RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+ message(FATAL_ERROR "Staging shader video originali fallito")
+endif()
+add_subdirectory("${GX2GL_ROOT}" "${CMAKE_BINARY_DIR}/gx2gl" EXCLUDE_FROM_ALL)
+include(native_gate.cmake)
+kodi_add_uniform_stress_gate("${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/video-generated")
