@@ -10,6 +10,15 @@ extern "C" {
 }
 #include <cstdio>
 #include <cstring>
+#if defined(__WIIU__)
+#include <coreinit/debug.h>
+#include <whb/proc.h>
+#define SAY(s) OSReport("%s\n",s)
+#define SAY_STATUS(...) OSReport(__VA_ARGS__)
+#else
+#define SAY(s) std::puts(s)
+#define SAY_STATUS(...) std::printf(__VA_ARGS__)
+#endif
 namespace {
 struct Counter { unsigned freed=0; };
 void release_buffer(void* opaque,uint8_t* data)
