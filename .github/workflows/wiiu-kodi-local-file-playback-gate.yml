@@ -1,0 +1,69 @@
+name: Wii U bounded genuine local file playback host gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-local-file-playback-gate/**'
+      - '.github/workflows/wiiu-kodi-local-file-playback-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch exact Kodi Picture/Pool/ConversionMatrix and lock sources
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi-local-file-playback
+          sparse-checkout: |
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.h
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h
+            xbmc/cores/VideoPlayer/DVDStreamInfo.h
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.cpp
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.h
+            xbmc/cores/DataCacheCore.cpp
+            xbmc/cores/DataCacheCore.h
+            xbmc/cores/VideoPlayer/Interface/StreamInfo.h
+            xbmc/cores/VideoPlayer/Interface/TimingConstants.h
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/ConversionMatrix.cpp
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/ConversionMatrix.h
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/YUV2RGBShaderGL.cpp
+            system/shaders/GL/1.5/gl_yuv2rgb_basic.glsl
+            system/shaders/GL/1.5/gl_yuv2rgb_vertex.glsl
+            system/shaders/GL/1.5/gl_output.glsl
+            LICENSES/LGPL-2.1-or-later
+            xbmc/threads/Lockables.h
+            xbmc/threads/CriticalSection.h
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            tools/depends/target/ffmpeg/FFMPEG-VERSION
+            LICENSE.md
+            LICENSES/README.md
+            LICENSES/GPL-2.0-or-later
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build genuine file AVIO, original Picture/Pool and matrix, execute host fixture
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/local-file-playback-host
+          bash kodi-local-file-playback-gate/build_host.sh sources/kodi-local-file-playback build/local-file-playback-host-work artifacts/local-file-playback-host 2>&1 | tee artifacts/local-file-playback-host/build.log
+      - name: Publish host evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-local-file-playback-host
+          path: artifacts/local-file-playback-host/
+          if-no-files-found: warn
+          retention-days: 7
