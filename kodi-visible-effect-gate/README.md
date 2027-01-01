@@ -1,0 +1,4 @@
+# Kodi VisibleEffect Wii U (programmatico)
+Gate dei corpi originali di CAnimEffect, CFadeEffect, CAnimation e CScroller e degli header originali Tween/Geometry/TransformMatrix. Verifica fade normale e diffuso, proprietà della copia, delay, reverse, scorrimento normale e Cubic EASE_INOUT, ripresa e wrap temporale. Non crea animazioni XML o condizionali; il solo ramo viewport necessario per la vtable della rotazione è fail-closed. Nessun finto servizio Kodi. La scelta di Cubic nel test di ripresa rispetta la simmetria presupposta da CScroller.
+
+**Difetto originale noto, non corretto in questo gate:** QuadTweener EASE_INOUT ha discontinuità al punto medio (.499 ≈ .996004, .5 = 0, .501 ≈ .003996), e CScroller può saltare alla metà o al retarget (verifica originale: 96.04 → 0, poi 75 → 0). Il test li attesta separatamente come difetti riprodotti, non come comportamento corretto. Nessuna modifica dell'algoritmo originale.
