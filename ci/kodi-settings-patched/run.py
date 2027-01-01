@@ -68,7 +68,7 @@ def run(a):
     (output/"input-proof.json").write_text(json.dumps(dict(cemu_sha256=a.cemu_sha,
         manifest_sha256=a.manifest_sha,rpx_sha256=RPX_SHA,source=SOURCE,mode=a.mode,
         actual_host_log_sha256=HOST_LOG_SHA,oracle_sha256=sha(ORACLE)),indent=2))
-    outcome=launcher.run_guest(a.package,rpx,output,a.mode,a.seconds,terminal)
+    outcome=launcher.run_guest(a.package,rpx,output,a.mode,a.seconds,lambda _: False)
     log=outcome["log"]
     result=oracle.classify(log,guest=True)
     mode_ok=launcher.mode_verified(log,a.mode,lambda line:"[OSConsole] KODI_" in line)
@@ -79,7 +79,7 @@ def run(a):
         rpx_sha256=RPX_SHA,cemu_sha256=outcome["cemu_sha256"],
         manifest_sha256=outcome["manifest_sha256"],source=SOURCE,
         actual_host_log_sha256=HOST_LOG_SHA)
-    result["ok"]=result["ok"] and mode_ok and not trap and reason!="LOG_LIMIT" and not stopped and rc==0
+    result["ok"]=result["ok"] and mode_ok and not trap and reason=="EMULATOR_EXITED" and not stopped and rc==0
     result["status"]="GUEST_SETTINGS_PASS" if result["ok"] else "GUEST_SETTINGS_FAIL"
     (output/"summary.json").write_text(json.dumps(result,indent=2))
     print(json.dumps(result,indent=2))
