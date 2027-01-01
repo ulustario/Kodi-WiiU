@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gui_control_probe.hpp"
+#include "screen.hpp"
 #include "gui_local_control.hpp"
 #include "guilib/GUITextureGL.h"
 #include "texture_platform.hpp"
@@ -104,7 +105,10 @@ bool Run(GLuint fbo,const std::string& path,kodi_xbt_probe::Output out){
   bool freed=true;for(auto* s:shaders){auto id=s->ProgramHandle();s->Free();freed=freed&&id&&!s->OK()&&glIsProgram(id)==GL_FALSE;}
   glBindVertexArray(0);glDeleteVertexArrays(1,&vao);glDisable(GL_BLEND);kodi_shader_platform::VerifyGLState();t.check("shader_cleanup",freed&&kodi_texture_platform::ShaderOK()&&kodi_shader_platform::ErrorCount()==errors);
  }
- CServiceBroker::DestroyLogging();spdlog::shutdown();
- char b[120];std::snprintf(b,sizeof(b),"KODI_GUI_CONTROL_RESULT checks=%u failure=%u",t.checks,t.fails);out(b);out(prior&&t.fails==0&&t.checks==29?"KODI_GUI_CONTROL_PASS":"KODI_GUI_CONTROL_FAIL");return prior&&t.fails==0&&t.checks==29;
+ const bool widgets=prior&&t.fails==0&&t.checks==29;
+ char b[120];std::snprintf(b,sizeof(b),"KODI_GUI_CONTROL_RESULT checks=%u failure=%u",t.checks,t.fails);out(b);out(widgets?"KODI_GUI_CONTROL_PASS":"KODI_GUI_CONTROL_FAIL");
+ // Una sola vita CLog per widget, immagine e route originale.
+ const bool image=widgets&&kodi_gui_image_local::Run(fbo,path,out);
+ CServiceBroker::DestroyLogging();spdlog::shutdown();return widgets&&image;
 }
 }

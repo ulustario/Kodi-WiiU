@@ -27,6 +27,55 @@ jobs:
           ref: a3a448d26b8d560a65655dab2cd122994dc4e146
           path: sources/kodi
           sparse-checkout: |
+            xbmc/guilib/GUIControl.cpp
+            xbmc/guilib/GUIControl.h
+            xbmc/guilib/GUIListItem.h
+            xbmc/guilib/DirtyRegion.h
+            xbmc/guilib/guiinfo/GUIInfoBool.cpp
+            xbmc/guilib/guiinfo/GUIInfoBool.h
+            xbmc/guilib/guiinfo/GUIInfoColor.cpp
+            xbmc/input/mouse/MouseEvent.h
+            xbmc/input/mouse/MouseStat.h
+            xbmc/interfaces/info/InfoBool.cpp
+            xbmc/interfaces/info/InfoBool.h
+            xbmc/guilib/VisibleEffect.cpp
+            xbmc/guilib/VisibleEffect.h
+            xbmc/guilib/Tween.h
+            xbmc/utils/ColorUtils.cpp
+            xbmc/guilib/GUIAction.cpp
+            xbmc/guilib/GUIAction.h
+            xbmc/interfaces/info/Info.h
+            xbmc/guilib/GUIMessage.cpp
+            xbmc/guilib/GUIMessage.h
+            xbmc/input/actions/Action.cpp
+            xbmc/input/actions/Action.h
+            xbmc/input/actions/ActionIDs.h
+            xbmc/input/actions/ActionTranslator.cpp
+            xbmc/input/actions/ActionTranslator.h
+            xbmc/input/keyboard/Key.cpp
+            xbmc/input/keyboard/Key.h
+            xbmc/input/keyboard/KeyIDs.h
+            LICENSES/GPL-2.0-or-later
+            xbmc/guilib/guiinfo/GUIInfoLabel.cpp
+            xbmc/guilib/guiinfo/GUIInfoLabel.h
+            xbmc/input/touch
+            xbmc/input/keyboard/XBMC_keyboard.h
+            xbmc/input/keyboard/XBMC_keysym.h
+            xbmc/utils/Vector.cpp
+            xbmc/utils/Vector.h
+            xbmc/windowing/XBMC_events.h
+            xbmc/guilib/WindowIDs.h
+            xbmc/input/InputManager.cpp
+            xbmc/input/WindowTranslator.cpp
+            xbmc/input/WindowTranslator.h
+            xbmc/input/keymaps/interfaces/IKeyMapper.h
+            xbmc/input/keymaps/touch/TouchTranslator.cpp
+            xbmc/input/keymaps/touch/TouchTranslator.h
+            tools/depends/target/tinyxml/Makefile
+            tools/depends/target/tinyxml2/TINYXML2-VERSION
+            xbmc/guilib/GUIImage.cpp
+            xbmc/guilib/GUIImage.h
+            xbmc/rendering/gl/RenderSystemGL.cpp
             system/shaders/GL/1.5
             xbmc/rendering/MatrixGL.cpp
             xbmc/rendering/MatrixGL.h
@@ -195,6 +244,12 @@ jobs:
         with:
           path: build/kodi-lzo-prefix
           key: wiiu-kodi-lzo210-ppc-f97cca81c09c-${{ hashFiles('kodi-xbt-manager-gate/build_lzo_prefix.sh') }}
+      - name: Restore only the existing verified TinyXML prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-settings-xml-prefix
+          key: wiiu-kodi-settings-xml-f97cca81c09c-${{ hashFiles('kodi-settings-gate/build_xml_prefix.sh') }}
       - name: Build exact Kodi GUI GL native RPX (no emulator)
         shell: bash
         run: |
@@ -233,6 +288,12 @@ jobs:
           done
           for symbol in 'CGUITexture::UpdateAnimFrame' 'CGUITexture::AllocateOnDemand';do
             grep -F "$symbol" "$out/gui-control/original-nm.txt" >/dev/null
+          done
+          mkdir -p "$out/gui-image"
+          cp -r build/gl-gate/gui-image-proof/. "$out/gui-image/"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGUIImage::|CGUIControl::|CGUIInfoLabel::|CGUIAction::|CWindowTranslator::|CTouchTranslator::|CGraphicContext::(GenerateAABB|GetFPS)|CGenericTouch(Input|Action)Handler::|kodi_gui_image_local::Screen::|kodi_touch_route::RouteTouch|VPAD(Read|GetTPCalibratedPointEx)' > "$out/gui-image/linked-nm.txt"
+          for symbol in 'CGUIImage::Process' 'CGUIImage::Render' 'CGUIImage::OnMessage' 'CGUIControl::DoProcess' 'CGUIControl::DoRender' 'CGUIControl::Navigate' 'CGUIControl::SendMouseEvent' 'CGUIInfoLabel::Parse' 'CGUIAction::ExecuteActions' 'CGraphicContext::GenerateAABB' 'CTouchTranslator::TranslateTouchAction' 'CGenericTouchInputHandler::HandleTouchInput' 'kodi_touch_route::RouteTouch' 'VPADRead' 'VPADGetTPCalibratedPointEx';do
+            grep -F "$symbol" "$out/gui-image/linked-nm.txt" >/dev/null
           done
           cp -r build/gl-gate/local-bundle-work/content/xbt-fixtures "$out/content/"
           (cd "$out/content/xbt-fixtures" && sha256sum -c "$out/local-bundle/fixtures.sha256")

@@ -150,6 +150,7 @@ target_link_libraries(kodi-wiiu-gl-gate PRIVATE kodi_original_matrix kodi_origin
 include(local-bundle/bundle_native.cmake)
 include(gui-manager-local/manager_native.cmake)
 include(gui-control-local/control_native.cmake)
+include(gui-image-local/image_native.cmake)
 target_link_options(kodi-wiiu-gl-gate PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/gl-gate.map")
 wut_create_rpx(kodi-wiiu-gl-gate)
 wut_create_wuhb(kodi-wiiu-gl-gate

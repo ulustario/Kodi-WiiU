@@ -22,6 +22,10 @@ require_pin "$cafe" fc444366ecf038914385e88dc2cc7903ef058a67
 python3 "$root/provider_trace.py" "$cafe" "$gx" "$build/provider-trace.json"
 bash "$root/build_cafeglsl.sh" "$cafe" "$build" "$root"
 bash "$root/local-bundle/prepare.sh" "$kodi" "$build/local-bundle-work"
+# Riusa il prefisso XML statico verificato dal keymap originale; nessun nuovo save.
+export SETTINGS_CONTAINER_IMAGE="${GL_CONTAINER_IMAGE:-local-unverified}"
+mkdir -p "$build/gui-image-proof/xml"
+GITHUB_OUTPUT="$build/xml-output.txt" bash "$root/../kodi-settings-gate/build_xml_prefix.sh" wiiu "$kodi" "$build/gui-image-xml-work" "$root/../build/kodi-settings-xml-prefix" "$build/gui-image-proof/xml"
 cmake -S "$root" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -32,6 +36,7 @@ bash "$root/gui-manager-local/host.sh" "$kodi" "$gx" "$build" | tee "$build/gui-
 python3 -B "$root/gui-manager-local/oracle.py"
 bash "$root/gui-control-local/host.sh" "$kodi" "$gx" "$build" | tee "$build/gui-control-proof/host.log"
 python3 -B "$root/gui-control-local/oracle.py"
+bash "$root/gui-image-local/host.sh" "$kodi" "$gx" "$build" | tee "$build/gui-image-proof/host.log"
 # Prova indipendente del corpo originale e del fix sulla memoria CPU;
 # il test proiettato non pretende un CTexture/GL completo. Il RPX
 # eserciterà separatamente il vero CGLTexture e i texel di padding.
