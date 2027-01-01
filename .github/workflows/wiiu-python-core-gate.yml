@@ -12,6 +12,8 @@ jobs:
   host:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      KODI_PY_ALLOC_TRACE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -44,6 +46,8 @@ jobs:
     needs: host
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      KODI_PY_ALLOC_TRACE: '1'
     container:
       image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
     steps:

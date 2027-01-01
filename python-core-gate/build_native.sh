@@ -96,7 +96,8 @@ cp "$work/host-work/frozen_probe.h" "$work/frozen_probe.h"
 cp "$out/host/frozen-proof.json" "$out/frozen-proof.json"
 cmake -S "$root" -B "$work/gate" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" -DPYTHON_SOURCE="$src" \
-  -DPYTHON_BUILD="$work/target" -DPYTHON_LIBRARY="$lib" -DPYTHON_FROZEN_DIR="$work"
+  -DPYTHON_BUILD="$work/target" -DPYTHON_LIBRARY="$lib" -DPYTHON_FROZEN_DIR="$work" \
+  -DKODI_PY_ALLOC_TRACE="${KODI_PY_ALLOC_TRACE:-0}"
 cmake --build "$work/gate" --parallel "$(nproc)" 2>&1 | tee "$out/native-link.log"
 mapfile -t output_files < "$work/gate/gate-files.txt"
 [[ ${#output_files[@]} == 3 ]]

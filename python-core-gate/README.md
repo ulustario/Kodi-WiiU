@@ -108,6 +108,24 @@ il test passa; altrimenti il consueto meccanismo Autoconf disabilita quella
 API. Non si introduce alcuna implementazione fittizia, né si forza l'esito
 del cache, né si cambia la disponibilità delle altre funzioni.
 
+### Sonda diagnostica allocazioni (solo variante di prova)
+
+Il primo RPX originale è stato compilato e linkato, ma in Cemu JIT ha
+restituito `Py_InitializeFromConfig` con `memory allocation failed`, uscita
+4. Questo non prova un esaurimento fisico della RAM: CPython può restituire
+lo stesso stato per altre condizioni interne. La nuova variante opzionale
+`KODI_PY_ALLOC_TRACE=1` installa dopo `Py_PreInitialize` tre hook ufficiali
+`PyMemAllocatorEx` (RAW/MEM/OBJ); ogni chiamata usa esattamente il precedente
+allocatore con il medesimo contesto, restituisce lo stesso risultato e non
+alloca memoria per le statistiche. Contatori atomici e il primo risultato
+NULL vengono registrati solo prima/dopo l'inizializzazione; si registra
+anche il campo originale `PyStatus.func`. Non si modifica il risultato o
+la condizione di successo originale. Nessuna modifica a heap, RNG o rete.
+Il primo RPX verificato resta un artefatto immutabile separato. Il test host
+separato imposta un limite reale di memoria al solo processo figlio e
+richiede che la precedente allocazione da 128 MiB restituisca NULL, senza
+iniezione di un finto allocatore.
+
 ## Requisiti Kodi reali: integrazione successiva, non simulata
 
 1. [XBPython.cpp](https://github.com/xbmc/xbmc/blob/a3a448d26b8d560a65655dab2cd122994dc4e146/xbmc/interfaces/python/XBPython.cpp)

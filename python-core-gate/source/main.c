@@ -16,6 +16,9 @@ _Static_assert(sizeof(void*) == 4, "PPC32");
 #define LOG(...) printf(__VA_ARGS__)
 #endif
 #include "frozen_probe.h"
+#ifdef KODI_PY_CORE_ALLOC_TRACE
+#include "alloc_trace.h"
+#endif
 
 static unsigned callbacks;
 static PyObject *record(PyObject *self, PyObject *args)
@@ -47,6 +50,10 @@ static PyObject *PyInit_wiiu_probe(void) { return PyModule_Create(&module); }
 static int status_ok(PyStatus status, const char *step)
 {
     if (!PyStatus_Exception(status)) return 1;
+#ifdef KODI_PY_CORE_ALLOC_TRACE
+    LOG("KODI_PY_ALLOC_STATUS step=%s func=%s type=%d exitcode=%d\n",step,
+        status.func ? status.func : "(none)",(int)status._type,status.exitcode);
+#endif
     LOG("KODI_PY_CORE_FAIL step=%s error=%s\n", step, status.err_msg ? status.err_msg : "exit");
     return 0;
 }
@@ -62,6 +69,9 @@ static int run_probe(void)
     pre.utf8_mode = 1;
     pre.configure_locale = 0;
     if (!status_ok(Py_PreInitialize(&pre), "preinitialize")) return 2;
+#ifdef KODI_PY_CORE_ALLOC_TRACE
+    trace_install();
+#endif
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
     config.site_import = 0;
@@ -78,7 +88,13 @@ static int run_probe(void)
         !status_ok(PyWideStringList_Append(&config.module_search_paths, L"/__kodi_wiiu_offline__"), "module_path")) {
         PyConfig_Clear(&config); return 3;
     }
+#ifdef KODI_PY_CORE_ALLOC_TRACE
+    trace_snapshot("before_initialize");
+#endif
     PyStatus status = Py_InitializeFromConfig(&config);
+#ifdef KODI_PY_CORE_ALLOC_TRACE
+    trace_snapshot("after_initialize");
+#endif
     PyConfig_Clear(&config);
     if (!status_ok(status, "initialize")) return 4;
     LOG("KODI_PY_CORE_INIT version=%s platform=%s isolated=1\n", Py_GetVersion(), Py_GetPlatform());
