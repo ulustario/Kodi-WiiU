@@ -1,0 +1,34 @@
+name: Wii U bounded native TSS gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'python-tss-gate/**'
+      - '.github/workflows/wiiu-python-tss-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build real independent native TSS provider gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/python-tss-gate
+          bash python-tss-gate/build.sh build/python-tss-gate artifacts/python-tss-gate 2>&1 | tee artifacts/python-tss-gate/build.log
+      - name: Publish native build evidence or exact failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-python-tss-gate
+          path: artifacts/python-tss-gate/
+          if-no-files-found: warn
+          retention-days: 7
