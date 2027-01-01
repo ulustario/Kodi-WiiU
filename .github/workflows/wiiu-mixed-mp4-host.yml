@@ -1,0 +1,39 @@
+name: Kodi mixed MP4 H264 audio48k host oracle
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-mixed-mp4-host/**'
+      - '.github/workflows/wiiu-mixed-mp4-host.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Host build and remux tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg g++ make curl python3
+      - name: One exact FFmpeg static set, mixed demux and decode
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/mixed
+          bash kodi-mixed-mp4-host/build_host.sh "$RUNNER_TEMP/mixed-host" 2>&1 | tee artifacts/mixed/host.log
+          cp "$RUNNER_TEMP/mixed-host/build/config.h" "$RUNNER_TEMP/mixed-host/build/config_components.h" artifacts/mixed/
+          printf '%s\n' "$GITHUB_SHA" > artifacts/mixed/source-commit.txt
+      - name: Preserve actual host evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: kodi-mixed-mp4-host
+          path: artifacts/mixed/
+          if-no-files-found: warn
+          retention-days: 7
