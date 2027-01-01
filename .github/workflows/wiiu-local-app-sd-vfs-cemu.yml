@@ -1,0 +1,82 @@
+name: Wii U exact separate SD app JIT replay on qualified CR and VFS Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-local-app-sd-vfs-cemu.yml'
+      - 'ci/local-app-sd-vfs-cemu/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sd-app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit]
+    env:
+      NATIVE_RUN: '53144866654'
+      NATIVE_SHA: '85b00afe43d018e4b2c973b8e1fbba3bbcc0a594'
+      NATIVE_ARTIFACT: '18403324800'
+      NATIVE_DIGEST: 'sha256:6216bee7febce454ebe8087187f5ddbbe65f37a1e1cea1fe8b251483d8477ad5'
+      PROVIDER_RUN: '53149278761'
+      PROVIDER_SHA: 'c04a76ddee57120d10a0f2b0d5352e0406631f06'
+      PROVIDER_ARTIFACT: '18405288442'
+      PROVIDER_DIGEST: 'sha256:901cddc20144b878a8f1f3752e55d01f64fe7d200886b03073b7844fd673c0ab'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify completed exact native and qualified combined graphics+SD provider
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["PROVIDER_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN/jobs" | python3 -c 'import json,sys;j=json.load(sys.stdin);a={x["name"]:x["conclusion"] for x in j["jobs"]};assert all(a.get(k)=="success" for k in ("build","emulator (jit)","emulator (interp)","screen","app (jit)","app (interp)","sd-remount (jit)","sd-remount (interp)","sd-playback (jit)","sd-playback (interp)","cr-preserve (jit)","cr-preserve (interp)","python-core (jit, 180)","python-core (interp, 600)","vfs (jit, 180)","vfs (interp, 600)","cache_verified"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PROVIDER_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["PROVIDER_RUN"] and j["digest"]==os.environ["PROVIDER_DIGEST"] and not j["expired"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert j["head_sha"]==os.environ["NATIVE_SHA"] and j["conclusion"]=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$NATIVE_ARTIFACT" | python3 -c 'import json,os,sys;j=json.load(sys.stdin);assert str(j["workflow_run"]["id"])==os.environ["NATIVE_RUN"] and j["digest"]==os.environ["NATIVE_DIGEST"] and not j["expired"]'
+      - name: Reuse exact qualified combined provider package, no build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-combined-vfs-truncate-package
+          path: ${{ runner.temp }}/cemu-combined-vfs-truncate
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact SD app RPX, content and controlled separate SD fixture
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-local-app-sd
+          path: ${{ runner.temp }}/sd-app-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify exact provider and install only actual runtime SONAMEs
+        run: |
+          set -euo pipefail
+          chmod 755 "$RUNNER_TEMP/cemu-combined-vfs-truncate/Cemu"
+          python3 -B ci/local-app-sd-vfs-cemu/run.py --install-only \
+              --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" --output artifacts/local-app-sd-vfs-cemu
+      - name: Observe actual SD app, real touch route, complete and immediate stop, unmount and pixel oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/local-app-sd-vfs-cemu/run.py --package "$RUNNER_TEMP/cemu-combined-vfs-truncate" \
+              --artifact "$RUNNER_TEMP/sd-app-native" --output artifacts/local-app-sd-vfs-cemu \
+              --pin ci/local-app-sd-cemu/pin.json --mode "${{ matrix.mode }}" \
+              --deps-proof artifacts/local-app-sd-vfs-cemu/runtime-deps-proof.json
+      - name: Preserve actual guest diagnostics and screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: local-app-sd-vfs-cemu-${{ matrix.mode }}
+          path: artifacts/local-app-sd-vfs-cemu/
+          if-no-files-found: warn
+          retention-days: 7
