@@ -1,0 +1,90 @@
+name: Wii U native font console-format-only replay from exact installed prefix
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-font-shape-reformat/**'
+      - '.github/workflows/wiiu-font-shape-reformat.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      FONT_NATIVE_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+      BASELINE_RUN: '53153002510'
+      BASELINE_SHA: 'b841e7beb2c809ef5c90d5f062e015b5ec3dd281'
+      BASELINE_ARTIFACT: '18407630531'
+      BASELINE_DIGEST: 'sha256:c767f677f6c5514bee991c0c1e7cf47b6550f58556c53b78e571be1623bfb1f7'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout exact Kodi source and dependencies
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: |
+            xbmc/guilib/GUIFont.h
+            xbmc/guilib/GUIFontTTF.h
+            xbmc/guilib/GUIFontTTF.cpp
+            xbmc/guilib/GUITextLayout.cpp
+            tools/depends/target/freetype2/FREETYPE2-VERSION
+            tools/depends/target/harfbuzz/HARFBUZZ-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Native compiler dependencies and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f /etc/apt/sources.list.d/devkitpro.list
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake ninja-build g++ curl ca-certificates xz-utils git python3
+          for path in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/sources/kodi"; do
+            git config --global --add safe.directory "$(realpath "$path")"
+          done
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify completed exact native baseline artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,urllib.request
+          base="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/actions/"
+          def read(path):
+              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"})
+              with urllib.request.urlopen(req,timeout=30) as r:return json.load(r)
+          j=read("runs/"+os.environ["BASELINE_RUN"]);assert j["head_sha"]==os.environ["BASELINE_SHA"] and j["conclusion"]=="success"
+          a=read("artifacts/"+os.environ["BASELINE_ARTIFACT"]);assert str(a["workflow_run"]["id"])==os.environ["BASELINE_RUN"] and a["digest"]==os.environ["BASELINE_DIGEST"] and not a["expired"]
+          PY
+      - name: Reuse exact prior native static prefix, no library build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-font-shape-native
+          path: ${{ runner.temp }}/font-shape-baseline
+          repository: ${{ github.repository }}
+          run-id: ${{ env.BASELINE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Recompile only the console format corrected diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/font-shape-reformat
+          bash kodi-font-shape-reformat/build.sh sources/kodi build/font-shape-reformat artifacts/font-shape-reformat "$RUNNER_TEMP/font-shape-baseline" 2>&1 | tee artifacts/font-shape-reformat/build.log
+      - name: Preserve native RPX, exact host oracle and minimal installed prefix
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-font-shape-reformat
+          path: artifacts/font-shape-reformat/
+          if-no-files-found: warn
+          retention-days: 7
