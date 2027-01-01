@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.13)
+project(kodi_wiiu_charset_static_gate LANGUAGES CXX)
+if(NOT CAFEOS OR NOT CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "Usare WiiU.cmake ufficiale")
+endif()
+foreach(v LOG_PREFIX ICONV_PREFIX KODI_SOURCE KODI_STAGE)
+    if(NOT DEFINED ${v})
+        message(FATAL_ERROR "Manca ${v}")
+    endif()
+endforeach()
+find_package(fmt 9.1.0 EXACT CONFIG REQUIRED PATHS "${LOG_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_package(spdlog 1.10.0 EXACT CONFIG REQUIRED PATHS "${LOG_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+add_executable(kodi-wiiu-charset-static-gate source/main.cpp ../kodi-clog-gate/source/wiiu_platform_log_chunked.cpp
+    "${KODI_STAGE}/kodi_clog_original.cpp" "${KODI_STAGE}/charset_static_original.cpp")
+target_compile_features(kodi-wiiu-charset-static-gate PRIVATE cxx_std_17)
+# Il core Kodi/fmt 9 usa stringhe runtime in C++17; il default del GCC recente e' C++23.
+set_target_properties(kodi-wiiu-charset-static-gate PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
+target_compile_options(kodi-wiiu-charset-static-gate PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+target_include_directories(kodi-wiiu-charset-static-gate PRIVATE "${KODI_STAGE}" "${KODI_SOURCE}/xbmc")
+target_include_directories(kodi-wiiu-charset-static-gate SYSTEM PRIVATE "${ICONV_PREFIX}/include")
+target_link_libraries(kodi-wiiu-charset-static-gate PRIVATE spdlog::spdlog fmt::fmt "${ICONV_PREFIX}/lib/libiconv.a" wut)
+target_link_options(kodi-wiiu-charset-static-gate PRIVATE "-Wl,--gc-sections,-Map,${CMAKE_BINARY_DIR}/kodi-charset-static-gate.map")
+wut_create_rpx(kodi-wiiu-charset-static-gate)
+wut_create_wuhb(kodi-wiiu-charset-static-gate NAME "Kodi Wii U Original Static Charset Gate" SHORTNAME "Kodi Static Charset Gate" AUTHOR "Kodi-WiiU contributors"
+    OUTPUT "${CMAKE_BINARY_DIR}/kodi-wiiu-charset-static-gate.wuhb")
+get_target_property(gate_rpx kodi-wiiu-charset-static-gate WUT_RPL)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/gate-files.txt"
+    CONTENT "$<TARGET_FILE:kodi-wiiu-charset-static-gate>\n${gate_rpx}\n${CMAKE_BINARY_DIR}/kodi-wiiu-charset-static-gate.wuhb\n")
