@@ -3,7 +3,7 @@
 import argparse,hashlib,importlib.util,json,re,sys
 from pathlib import Path
 CI=Path(__file__).resolve().parents[1]
-PINS={CI/"cemu-verified-runtime/launcher.py":"eaade503baaf3d990787906730cbd9106c9706a8",
+PINS={CI/"cemu-verified-runtime/launcher.py":"377ce16919dbc5c7e5fe3faf7d8e4f359574fc42",
       CI/"cemu-verified-runtime/install_runtime_deps.py":"53fa2b4b3073351c397386861260ee73faba5a2b",
       CI.parent/"kodi-ffaudio-gate/verify_guest.py":"e6cce9ad33a5645c10ff21ee5926fd680cb6418d"}
 for path,want in PINS.items():
