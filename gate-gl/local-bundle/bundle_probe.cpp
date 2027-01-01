@@ -72,10 +72,11 @@ bool local(Test& t,GLuint fbo,const std::string& path){
 }
 }
 bool Run(GLuint fbo,const std::string& path,kodi_xbt_probe::Output out){
-  CServiceBroker::CreateLogging();out("KODI_XBT_MANAGER_START provider=OSMutex endian=big pointer=32 path=fs:/vol/content/xbt-fixtures");out("KODI_UNPACK_START endian=big pointer=32 path=fs:/vol/content/xbt-fixtures");
+  // Il chiamante coordina un'unica vita reale del logger per tutti i gate.
+  out("KODI_XBT_MANAGER_START provider=OSMutex endian=big pointer=32 path=fs:/vol/content/xbt-fixtures");out("KODI_UNPACK_START endian=big pointer=32 path=fs:/vol/content/xbt-fixtures");
   const bool oldReader=kodi_xbt_probe::Run(path,out),oldUnpack=kodi_xbt_probe::Unpack(path,out);const bool old=oldReader&&oldUnpack;out(old?"KODI_UNPACK_GATE_PASS rc=0 (lettore e LZO, non GUI completa)":"KODI_UNPACK_GATE_FAIL rc=1 (lettore e LZO, non GUI completa)");
   const bool manager=kodi_xbt_probe::Manager(path,out),prior=old&&manager;out(prior?"KODI_XBT_MANAGER_GATE_PASS rc=0 (bundle locale, non GUI completa)":"KODI_XBT_MANAGER_GATE_FAIL rc=1 (bundle locale, non GUI completa)");
-  Test t{out};out("KODI_LOCAL_BUNDLE_START provider=actual_GX2GL_XBT_LZO");const bool ok=local(t,fbo,path);CServiceBroker::DestroyLogging();spdlog::shutdown();
+  Test t{out};out("KODI_LOCAL_BUNDLE_START provider=actual_GX2GL_XBT_LZO");const bool ok=local(t,fbo,path);
   char b[128];std::snprintf(b,sizeof(b),"KODI_LOCAL_BUNDLE_RESULT checks=%u failure=%u",t.checks,t.fails);out(b);out(ok&&prior?"KODI_LOCAL_BUNDLE_PASS":"KODI_LOCAL_BUNDLE_FAIL");return ok&&prior&&t.checks==34;
 }
 }

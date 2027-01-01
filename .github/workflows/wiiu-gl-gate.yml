@@ -80,6 +80,8 @@ jobs:
             xbmc/guilib/XBTF.cpp
             xbmc/guilib/XBTFReader.h
             xbmc/guilib/XBTFReader.cpp
+            xbmc/guilib/TextureBundle.h
+            xbmc/guilib/TextureBundle.cpp
             xbmc/guilib/TextureBundleXBT.h
             xbmc/guilib/TextureBundleXBT.cpp
             xbmc/utils/EndianSwap.h
@@ -215,6 +217,13 @@ jobs:
           cp -r build/gl-gate/local-bundle-proof/. "$out/local-bundle/"
           cp -r build/gl-gate/local-bundle-work/proof/. "$out/local-bundle/"
           cp build/gl-gate/texture-source/clog-source-proof.txt "$out/local-bundle/"
+          mkdir -p "$out/gui-manager"
+          cp -r build/gl-gate/gui-manager-proof/. "$out/gui-manager/"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_gui_manager.a > "$out/gui-manager/original-nm.txt"
+          "$DEVKITPPC/bin/powerpc-eabi-nm" -C "${output_files[0]}" | grep -E 'CGUITextureManager::|CTextureBundle::|CTextureBundleXBT::|kodi_gui_manager_local::Run' > "$out/gui-manager/linked-nm.txt"
+          for symbol in 'CGUITextureManager::Load' 'CGUITextureManager::HasTexture' 'CGUITextureManager::OpenLocalBundle' 'CGUITextureManager::ReleaseTexture' 'CGUITextureManager::FreeUnusedTextures' 'CGUITextureManager::ReleaseHwTexture' 'CGUITextureManager::Cleanup' 'CTextureBundle::LoadTexture' 'CTextureBundle::LoadAnim' 'CTextureBundle::GetTexturesFromPath' 'CTextureBundle::HasFile' 'CTextureBundleXBT::HasFile' 'kodi_gui_manager_local::Run';do
+            grep -F "$symbol" "$out/gui-manager/linked-nm.txt" >/dev/null
+          done
           cp -r build/gl-gate/local-bundle-work/content/xbt-fixtures "$out/content/"
           (cd "$out/content/xbt-fixtures" && sha256sum -c "$out/local-bundle/fixtures.sha256")
           "$DEVKITPPC/bin/powerpc-eabi-nm" -C build/gl-gate/libkodi_original_local_bundle.a > "$out/local-bundle/original-nm.txt"

@@ -30,4 +30,4 @@ python3 -B "$repo/kodi-xbt-gate/generate_fixtures.py" "$work/content/xbt-fixture
 python3 -B "$repo/kodi-xbt-unpack-gate/generate_fixtures.py" "$work/stripes.lzo" "$work/content/xbt-fixtures"
 python3 -B "$root/fixtures.py" "$work/stripes.lzo" "$work/content/xbt-fixtures"
 (cd "$work/content/xbt-fixtures" && LC_ALL=C sha256sum *.xbt) > "$work/proof/fixtures.sha256"
-test "$(wc -l < "$work/proof/fixtures.sha256")" -eq 20
+test "$(wc -l < "$work/proof/fixtures.sha256")" -eq 21
