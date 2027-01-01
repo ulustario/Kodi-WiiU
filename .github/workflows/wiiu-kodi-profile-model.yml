@@ -1,0 +1,56 @@
+name: Wii U original Kodi profile model native build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-profile-model-gate/**'
+      - '.github/workflows/wiiu-kodi-profile-model.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      SETTINGS_CONTAINER_IMAGE: 'devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: |
+            xbmc/profiles/*
+            xbmc/utils/*
+            xbmc/platform/posix/*
+            xbmc/*.h
+            xbmc/URL.cpp
+            tools/depends/target/tinyxml/Makefile
+            tools/depends/target/tinyxml2/TINYXML2-VERSION
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install only CMake, Ninja, Git and Python
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f /etc/apt/sources.list.d/devkitpro.list
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git cmake ninja-build python3
+      - name: Compile/link real profile model and original XML functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/profile-native
+          bash kodi-profile-model-gate/native.sh sources/kodi build/profile-native artifacts/profile-native 2>&1 | tee artifacts/profile-native/result.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wiiu-profile-model-native
+          path: artifacts/profile-native/
+          retention-days: 7
