@@ -1,0 +1,344 @@
+name: Wii U Kodi offscreen frame boundary diagnostic native RPX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-app-frame-boundary-gate/**'
+      - '.github/workflows/wiiu-app-frame-boundary-gate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    env:
+      FFMPEG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+      SETTINGS_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+      LOG_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+      GL_CONTAINER_IMAGE: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout Kodi 21.3 original GUI shaders and license
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: |
+            LICENSE.md
+            LICENSES
+            LICENSES/GPL-2.0-or-later
+            LICENSES/LGPL-2.1-or-later
+            LICENSES/README.md
+            system/shaders/GL/1.5
+            system/shaders/GL/1.5/gl_output.glsl
+            system/shaders/GL/1.5/gl_yuv2rgb_basic.glsl
+            system/shaders/GL/1.5/gl_yuv2rgb_vertex.glsl
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
+            tools/depends/target/tinyxml/Makefile
+            tools/depends/target/tinyxml2/TINYXML2-VERSION
+            xbmc/ServiceBroker.cpp
+            xbmc/ServiceBroker.h
+            xbmc/URL.cpp
+            xbmc/URL.h
+            xbmc/commons/ilog.h
+            xbmc/cores/DataCacheCore.cpp
+            xbmc/cores/DataCacheCore.h
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.cpp
+            xbmc/cores/VideoPlayer/Buffers/VideoBuffer.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.cpp
+            xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecFFmpeg.h
+            xbmc/cores/VideoPlayer/DVDStreamInfo.h
+            xbmc/cores/VideoPlayer/Interface/StreamInfo.h
+            xbmc/cores/VideoPlayer/Interface/TimingConstants.h
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.cpp
+            xbmc/cores/VideoPlayer/Process/ProcessInfo.h
+            xbmc/cores/VideoPlayer/VideoRenderers/LinuxRendererGL.cpp
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/ConversionMatrix.cpp
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/ConversionMatrix.h
+            xbmc/cores/VideoPlayer/VideoRenderers/VideoShaders/YUV2RGBShaderGL.cpp
+            xbmc/filesystem/XbtManager.cpp
+            xbmc/filesystem/XbtManager.h
+            xbmc/guilib/DirtyRegion.h
+            xbmc/guilib/GUIAction.cpp
+            xbmc/guilib/GUIAction.h
+            xbmc/guilib/GUIControl.cpp
+            xbmc/guilib/GUIControl.h
+            xbmc/guilib/GUIImage.cpp
+            xbmc/guilib/GUIImage.h
+            xbmc/guilib/GUIListItem.h
+            xbmc/guilib/GUIMessage.cpp
+            xbmc/guilib/GUIMessage.h
+            xbmc/guilib/GUITexture.cpp
+            xbmc/guilib/GUITexture.h
+            xbmc/guilib/GUITextureGL.cpp
+            xbmc/guilib/GUITextureGL.h
+            xbmc/guilib/Shader.cpp
+            xbmc/guilib/Shader.h
+            xbmc/guilib/Texture.cpp
+            xbmc/guilib/Texture.h
+            xbmc/guilib/TextureBundle.cpp
+            xbmc/guilib/TextureBundle.h
+            xbmc/guilib/TextureBundleXBT.cpp
+            xbmc/guilib/TextureBundleXBT.h
+            xbmc/guilib/TextureFormats.h
+            xbmc/guilib/TextureGL.cpp
+            xbmc/guilib/TextureGL.h
+            xbmc/guilib/TextureManager.cpp
+            xbmc/guilib/TextureManager.h
+            xbmc/guilib/Tween.h
+            xbmc/guilib/VisibleEffect.cpp
+            xbmc/guilib/VisibleEffect.h
+            xbmc/guilib/WindowIDs.h
+            xbmc/guilib/XBTF.cpp
+            xbmc/guilib/XBTF.h
+            xbmc/guilib/XBTFReader.cpp
+            xbmc/guilib/XBTFReader.h
+            xbmc/guilib/guiinfo/GUIInfoBool.cpp
+            xbmc/guilib/guiinfo/GUIInfoBool.h
+            xbmc/guilib/guiinfo/GUIInfoColor.cpp
+            xbmc/guilib/guiinfo/GUIInfoColor.h
+            xbmc/guilib/guiinfo/GUIInfoLabel.cpp
+            xbmc/guilib/guiinfo/GUIInfoLabel.h
+            xbmc/input/InputManager.cpp
+            xbmc/input/WindowTranslator.cpp
+            xbmc/input/WindowTranslator.h
+            xbmc/input/actions/Action.cpp
+            xbmc/input/actions/Action.h
+            xbmc/input/actions/ActionIDs.h
+            xbmc/input/actions/ActionTranslator.cpp
+            xbmc/input/actions/ActionTranslator.h
+            xbmc/input/keyboard/Key.cpp
+            xbmc/input/keyboard/Key.h
+            xbmc/input/keyboard/KeyIDs.h
+            xbmc/input/keyboard/XBMC_keyboard.h
+            xbmc/input/keyboard/XBMC_keysym.h
+            xbmc/input/keymaps/interfaces/IKeyMapper.h
+            xbmc/input/keymaps/touch/TouchTranslator.cpp
+            xbmc/input/keymaps/touch/TouchTranslator.h
+            xbmc/input/mouse/MouseEvent.h
+            xbmc/input/mouse/MouseStat.h
+            xbmc/input/touch
+            xbmc/interfaces/info/Info.h
+            xbmc/interfaces/info/InfoBool.cpp
+            xbmc/interfaces/info/InfoBool.h
+            xbmc/platform/linux/MemUtils.cpp
+            xbmc/platform/posix/threads/RecursiveMutex.cpp
+            xbmc/platform/posix/threads/RecursiveMutex.h
+            xbmc/rendering/MatrixGL.cpp
+            xbmc/rendering/MatrixGL.h
+            xbmc/rendering/RenderSystem.h
+            xbmc/rendering/RenderSystemTypes.h
+            xbmc/rendering/gl/GLShader.cpp
+            xbmc/rendering/gl/GLShader.h
+            xbmc/rendering/gl/RenderSystemGL.cpp
+            xbmc/settings/SettingControl.cpp
+            xbmc/settings/SettingControl.h
+            xbmc/settings/SettingUtils.cpp
+            xbmc/settings/SettingUtils.h
+            xbmc/settings/SettingsBase.cpp
+            xbmc/settings/SettingsBase.h
+            xbmc/settings/SettingsValueXmlSerializer.cpp
+            xbmc/settings/SettingsValueXmlSerializer.h
+            xbmc/settings/lib/ISetting.cpp
+            xbmc/settings/lib/ISetting.h
+            xbmc/settings/lib/ISettingCallback.h
+            xbmc/settings/lib/ISettingControl.cpp
+            xbmc/settings/lib/ISettingControl.h
+            xbmc/settings/lib/ISettingControlCreator.h
+            xbmc/settings/lib/ISettingCreator.h
+            xbmc/settings/lib/ISettingsHandler.h
+            xbmc/settings/lib/ISettingsValueSerializer.h
+            xbmc/settings/lib/Setting.cpp
+            xbmc/settings/lib/Setting.h
+            xbmc/settings/lib/SettingCategoryAccess.cpp
+            xbmc/settings/lib/SettingCategoryAccess.h
+            xbmc/settings/lib/SettingConditions.cpp
+            xbmc/settings/lib/SettingConditions.h
+            xbmc/settings/lib/SettingDefinitions.h
+            xbmc/settings/lib/SettingDependency.cpp
+            xbmc/settings/lib/SettingDependency.h
+            xbmc/settings/lib/SettingLevel.h
+            xbmc/settings/lib/SettingRequirement.cpp
+            xbmc/settings/lib/SettingRequirement.h
+            xbmc/settings/lib/SettingSection.cpp
+            xbmc/settings/lib/SettingSection.h
+            xbmc/settings/lib/SettingType.h
+            xbmc/settings/lib/SettingUpdate.cpp
+            xbmc/settings/lib/SettingUpdate.h
+            xbmc/settings/lib/SettingsManager.cpp
+            xbmc/settings/lib/SettingsManager.h
+            xbmc/system_gl.h
+            xbmc/threads/Condition.h
+            xbmc/threads/CriticalSection.h
+            xbmc/threads/Lockables.h
+            xbmc/threads/SharedSection.h
+            xbmc/utils/BooleanLogic.cpp
+            xbmc/utils/BooleanLogic.h
+            xbmc/utils/ColorUtils.cpp
+            xbmc/utils/ColorUtils.h
+            xbmc/utils/EndianSwap.h
+            xbmc/utils/GLUtils.cpp
+            xbmc/utils/GLUtils.h
+            xbmc/utils/Geometry.h
+            xbmc/utils/GlobalsHandling.h
+            xbmc/utils/IPlatformLog.h
+            xbmc/utils/IXmlDeserializable.h
+            xbmc/utils/Map.h
+            xbmc/utils/MathUtils.h
+            xbmc/utils/MemUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/TransformMatrix.h
+            xbmc/utils/UrlOptions.cpp
+            xbmc/utils/UrlOptions.h
+            xbmc/utils/Variant.cpp
+            xbmc/utils/Variant.h
+            xbmc/utils/Vector.cpp
+            xbmc/utils/Vector.h
+            xbmc/utils/XBMCTinyXML.cpp
+            xbmc/utils/XBMCTinyXML.h
+            xbmc/utils/XMLUtils.cpp
+            xbmc/utils/XMLUtils.h
+            xbmc/utils/log.cpp
+            xbmc/utils/log.h
+            xbmc/utils/logtypes.h
+            xbmc/utils/params_check_macros.h
+            xbmc/windowing/GraphicContext.cpp
+            xbmc/windowing/GraphicContext.h
+            xbmc/windowing/Resolution.cpp
+            xbmc/windowing/Resolution.h
+            xbmc/windowing/XBMC_events.h
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Checkout pinned GX2GL
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: vbarros22/gx2gl
+          ref: 25fb14263e510e44e42ee523c5619dbfd0cd866e
+          path: sources/gx2gl
+          persist-credentials: false
+      - name: Checkout pinned CafeGLSL
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: vbarros22/CafeGLSL
+          ref: fc444366ecf038914385e88dc2cc7903ef058a67
+          path: sources/cafeglsl
+          persist-credentials: false
+      - name: Native compiler dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Toolchain pinned in image; avoid updating devkitPPC/WUT.
+          rm -f /etc/apt/sources.list.d/devkitpro.list
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git make pkg-config ninja-build cmake g++ python3-venv \
+            python3-pip python3-setuptools python3-mako python3-yaml python3-packaging bison flex
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/cafe-meson"
+          "$RUNNER_TEMP/cafe-meson/bin/python" -m pip install --no-cache-dir 'meson==1.7.2'
+          echo "$RUNNER_TEMP/cafe-meson/bin" >> "$GITHUB_PATH"
+      - name: Record actual source and toolchain provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/artifacts/app-frame-boundary"
+          mkdir -p "$out/licenses/cafeglsl"
+          for path in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/sources/"{kodi,gx2gl,cafeglsl}; do
+            git config --global --add safe.directory "$(realpath "$path")"
+          done
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          {
+            printf 'configured_container=%s\n' "$GL_CONTAINER_IMAGE"
+            printf 'source=%s\n' "$GITHUB_SHA"
+            for project in kodi gx2gl cafeglsl; do
+              printf '%s=' "$project"
+              git -C "sources/$project" rev-parse HEAD
+              git -C "sources/$project" diff --quiet HEAD --
+            done
+            dkp-pacman -Q
+            "$DEVKITPPC/bin/powerpc-eabi-gcc" --version
+            "$DEVKITPPC/bin/powerpc-eabi-gcc" -dumpmachine
+            meson --version
+            cmake --version
+            ninja --version
+            dpkg-query -W python3-mako python3-yaml python3-packaging bison flex
+            sha256sum "$DEVKITPRO/cmake/WiiU.cmake" "$DEVKITPPC/bin/powerpc-eabi-gcc" \
+              "$DEVKITPRO/tools/bin/elf2rpl" "$DEVKITPRO/tools/bin/wuhbtool"
+          } > "$out/toolchain-inventory.txt"
+          cp sources/kodi/LICENSE.md "$out/licenses/kodi.txt"
+          if [[ -d sources/kodi/LICENSES ]]; then cp -r sources/kodi/LICENSES "$out/licenses/kodi"; fi
+          cp sources/gx2gl/LICENSE "$out/licenses/gx2gl.txt"
+          cp -r sources/cafeglsl/licenses/. "$out/licenses/cafeglsl/"
+          cp sources/cafeglsl/docs/license.rst "$out/licenses/cafeglsl/"
+          printf '%s\n' \
+            'https://github.com/xbmc/xbmc/tree/a3a448d26b8d560a65655dab2cd122994dc4e146' \
+            'https://github.com/vbarros22/gx2gl/tree/25fb14263e510e44e42ee523c5619dbfd0cd866e' \
+            'https://github.com/vbarros22/CafeGLSL/tree/fc444366ecf038914385e88dc2cc7903ef058a67' \
+            "https://github.com/ulustario/Kodi-WiiU/tree/$GITHUB_SHA" > "$out/source-pins.txt"
+      - name: Compute exact minimal CafeGLSL cache key
+        id: cafe_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 gate-gl/cafeglsl_cache.py self-test
+          proof="$RUNNER_TEMP/cafe-static-key.json"
+          key="$(python3 gate-gl/cafeglsl_cache.py key sources/cafeglsl gate-gl "$proof")"
+          [[ "$key" =~ ^cafe-wiiu-static-v1-[0-9a-f]{64}$ ]]
+          printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+          printf 'KODI_CAFEGLSL_KEY_FILE=%s\nKODI_CAFEGLSL_CACHE_DIR=%s/cafe-static-cache\n' "$proof" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Restore only the pinned CafeGLSL static archive
+        id: cafe_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cafe-static-cache
+          key: ${{ steps.cafe_key.outputs.key }}
+      - name: Restore exact verified fmt/spdlog prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-platform-log-prefix
+          key: wiiu-kodi-platform-log-fmt91-spdlog110-ppc-f97cca81c09c-${{ hashFiles('kodi-platform-log-gate/build.sh','kodi-platform-log-gate/patch_spdlog.py') }}
+      - name: Restore only the existing minimal verified LZO prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-lzo-prefix
+          key: wiiu-kodi-lzo210-ppc-f97cca81c09c-${{ hashFiles('kodi-xbt-manager-gate/build_lzo_prefix.sh') }}
+      - name: Restore exact verified TinyXML and TinyXML2 prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/kodi-settings-xml-prefix
+          key: wiiu-kodi-settings-xml-f97cca81c09c-${{ hashFiles('kodi-settings-gate/build_xml_prefix.sh') }}
+      - name: Restore exact verified FFmpeg MP4 prefix
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        continue-on-error: true
+        with:
+          path: build/ffcodec-mp4-prefix
+          key: wiiu-ffcodec-mp4-601-ppc-f97cca81c09c-${{ hashFiles('ffcodec-mp4-gate/build.sh','ffcodec-gate/stage_ffcodec.py','ffcodec-gate/source/h264_wiiu.c','h264-gate/source/annexb_sps.h') }}
+      - name: Build only isolated offscreen boundary diagnostic RPX
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/app-frame-boundary
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          python3 -B kodi-app-frame-boundary-gate/stage.py kodi-app-avdiag-gate kodi-app-frame-boundary-staged
+          bash kodi-app-frame-boundary-staged/build.sh sources/kodi sources/gx2gl sources/cafeglsl build/app-frame-boundary-work artifacts/app-frame-boundary 2>&1 | tee artifacts/app-frame-boundary/build.log
+      - name: Preserve RPX/WUHB, exact source and native build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-app-frame-boundary
+          path: artifacts/app-frame-boundary/
+          if-no-files-found: warn
+          retention-days: 7
