@@ -33,6 +33,8 @@ jobs:
             xbmc/ServiceBroker.h
             xbmc/ServiceBroker.cpp
             xbmc/utils/GlobalsHandling.h
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
             xbmc/utils/TimeFormat.h
             xbmc/utils/params_check_macros.h
             xbmc/commons/ilog.h
