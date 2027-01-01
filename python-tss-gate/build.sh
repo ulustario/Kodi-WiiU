@@ -23,5 +23,5 @@ print('KODI_PY_TSS_NATIVE_BUILD_PASS strong_hooks=4 ppc32_be=1')
 PY
 cp "${output_files[1]}" "$out/kodi-wiiu-python-tss.rpx"
 cp "$work/python-tss.map" "$out/"
-git -C "$root" rev-parse HEAD > "$out/source-commit.txt"
+git -c safe.directory="$(cd "$root/.." && pwd -P)" -C "$root" rev-parse HEAD > "$out/source-commit.txt"
 (cd "$out"; sha256sum kodi-wiiu-python-tss.rpx > SHA256SUMS)
