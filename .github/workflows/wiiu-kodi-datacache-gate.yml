@@ -28,6 +28,18 @@ jobs:
             xbmc/cores/EdlEdit.h
             xbmc/ServiceBroker.h
             xbmc/utils/GlobalsHandling.h
+            xbmc/utils/log.h
+            xbmc/utils/log.cpp
+            xbmc/ServiceBroker.cpp
+            xbmc/utils/StringUtils.h
+            xbmc/utils/StringUtils.cpp
+            xbmc/utils/TimeFormat.h
+            xbmc/utils/params_check_macros.h
+            xbmc/commons/ilog.h
+            xbmc/utils/logtypes.h
+            xbmc/utils/IPlatformLog.h
+            tools/depends/target/fmt/FMT-VERSION
+            tools/depends/target/spdlog/SPDLOG-VERSION
             xbmc/threads/CriticalSection.h
             xbmc/threads/Lockables.h
             xbmc/platform/posix/threads/RecursiveMutex.h
