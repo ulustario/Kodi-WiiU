@@ -1,0 +1,82 @@
+name: Wii U Kodi prebuffered AV diagnostic on verified V3 Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wiiu-app-avdiag-cemu.yml'
+      - 'ci/kodi-app-avdiag-cemu/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [interp, jit]
+    env:
+      NATIVE_RUN: '53145449397'
+      PROVIDER_RUN: '53143577786'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Restore only the previously runtime-tested V3 readback provider
+        id: cemu_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-readback-views
+          key: cemu-trap-clear-views-readback-experiment-ubuntu24-x64-a6fb0a48-9e23fbaf1f73e0a023e0b3b62d2ba43ed7680498976e67ecf54bf7cb6bcaf769
+      - name: Recover immutable V3 package if cache missed
+        if: steps.cemu_cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-views-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback-views
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse exact native AV diagnostic and its genuine content
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-app-avdiag
+          path: ${{ runner.temp }}/avdiag-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify native and provider provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/avdiag-guest
+          for kind in native provider;do
+            case "$kind" in native) id="$NATIVE_RUN";; provider) id="$PROVIDER_RUN";;esac
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id" > "artifacts/avdiag-guest/$kind-run.json"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "artifacts/avdiag-guest/$kind-artifacts.json"
+          done
+          python3 -B ci/kodi-app-avdiag-cemu/gate.py --self-test
+          python3 -B ci/kodi-app-avdiag-cemu/gate.py --install-deps --package "$RUNNER_TEMP/cemu-readback-views" --output artifacts/avdiag-guest
+      - name: Actual readback, original decode, AX submission deadline and cleanup oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+             python3 -B ci/kodi-app-avdiag-cemu/gate.py --mode "${{ matrix.mode }}" --package "$RUNNER_TEMP/cemu-readback-views" \
+             --artifact "$RUNNER_TEMP/avdiag-native" --output artifacts/avdiag-guest \
+             --native-run artifacts/avdiag-guest/native-run.json --native-artifacts artifacts/avdiag-guest/native-artifacts.json \
+             --provider-run artifacts/avdiag-guest/provider-run.json --provider-artifacts artifacts/avdiag-guest/provider-artifacts.json \
+             --deps-proof artifacts/avdiag-guest/runtime-deps-proof.json --pin ci/kodi-app-avdiag-cemu/pin.json
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-app-avdiag-cemu-${{ matrix.mode }}
+          path: artifacts/avdiag-guest/
+          if-no-files-found: warn
+          retention-days: 7
