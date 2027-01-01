@@ -1,0 +1,72 @@
+name: Wii U Kodi VFS add-on C ABI compile only
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kodi-vfs-addon-abi-gate/**'
+      - '.github/workflows/wiiu-kodi-vfs-addon-abi-gate.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: xbmc/addons/kodi-dev-kit/include
+          persist-credentials: false
+      - name: Compile offline exact C ABI and verify layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/vfs-addon-abi-host
+          bash kodi-vfs-addon-abi-gate/build.sh host sources/kodi artifacts/vfs-addon-abi-host 2>&1 | tee artifacts/vfs-addon-abi-host/result.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vfs-addon-abi-host-compile-only
+          path: artifacts/vfs-addon-abi-host/
+          retention-days: 7
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: devkitpro/devkitppc@sha256:f97cca81c09ce3a24ebb34cc3e0eb515a9d0490ae3c8be6f1d8e7f4960f17170
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: xbmc/xbmc
+          ref: a3a448d26b8d560a65655dab2cd122994dc4e146
+          path: sources/kodi
+          sparse-checkout: xbmc/addons/kodi-dev-kit/include
+          persist-credentials: false
+      - name: Ensure only layout verification tool is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v python3 >/dev/null; then
+            rm -f /etc/apt/sources.list.d/devkitpro.list
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3
+          fi
+      - name: Compile offline C ABI PPC object, check 26 pointer slots and SDK exports
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/vfs-addon-abi-native
+          bash kodi-vfs-addon-abi-gate/build.sh native sources/kodi artifacts/vfs-addon-abi-native 2>&1 | tee artifacts/vfs-addon-abi-native/result.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vfs-addon-abi-native-compile-only
+          path: artifacts/vfs-addon-abi-native/
+          retention-days: 7
