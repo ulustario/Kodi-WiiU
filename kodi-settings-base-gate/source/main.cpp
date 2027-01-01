@@ -11,6 +11,19 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#if defined(__WIIU__)
+#include <coreinit/debug.h>
+#include <whb/proc.h>
+static_assert(sizeof(void*)==4,"PPC32");
+#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__
+#error "Wii U big endian"
+#endif
+#define REPORT OSReport
+#define SAY(s) OSReport("%s\n",s)
+#else
+#define REPORT std::printf
+#define SAY(s) std::puts(s)
+#endif
 namespace {
 constexpr char definition[]=R"xml(<settings version="2"><section id="gate"><category id="general"><group id="1">
  <setting id="gate.enabled" type="boolean"><level>0</level><default>true</default><control type="toggle" format="boolean"/></setting>
@@ -97,7 +110,7 @@ bool gate()
      !f.GetBool("gate.enabled")||f.GetInt("gate.level")!=4||f.GetNumber("gate.ratio")!=1.5||
      f.GetString("gate.text")!="initial"||f.GetList("gate.list").size()!=2||
      f.GetSections().size()!=1||!f.GetSection("gate")||f.GetSetting("")||f.GetSection(""))return false;
-  std::puts("KODI_WIIU_SETTINGS_BASE_INIT hooks=10 reinit_rejected=1 defaults=5 sections=1 empty_rejected=1");
+  SAY("KODI_WIIU_SETTINGS_BASE_INIT hooks=10 reinit_rejected=1 defaults=5 sections=1 empty_rejected=1");
   if(f.WrongRoot()||!f.Load()||f.observer.loads!=1||f.observer.loaded!=1||
      !f.observer.events.empty()||f.GetBool("gate.enabled")||f.GetInt("gate.level")!=5||
      f.GetNumber("gate.ratio")!=2.5||f.GetString("gate.text")!="loaded & text"||
@@ -106,14 +119,14 @@ bool gate()
      f.GetSetting("gate.level")->IsVisible()||!f.GetSetting("gate.text")->IsVisible()||!f.observer.events.empty())return false;
   f.SetLoaded();
   if(!f.IsLoaded()||f.Load())return false;
-  std::puts("KODI_WIIU_SETTINGS_BASE_LOAD wrong_root_rejected=1 values=5 handlers=1 hidden_no_event=1 hidden_only=1 loaded=1 second_rejected=1");
+  SAY("KODI_WIIU_SETTINGS_BASE_LOAD wrong_root_rejected=1 values=5 handlers=1 hidden_no_event=1 hidden_only=1 loaded=1 second_rejected=1");
   if(!f.ToggleBool("gate.enabled")||!f.GetBool("gate.enabled")||!f.SetInt("gate.level",6)||
      f.SetInt("gate.level",99)||!f.SetNumber("gate.ratio",3.0)||!f.SetString("gate.text","A & <B>")||
      !f.SetList("gate.list",{CVariant(3),CVariant(7)})||f.SetList("gate.list",{CVariant("wrong"),CVariant(7)})||
      f.SetList("gate.text",{CVariant(1)})||!f.GetList("missing").empty()||
      f.GetInt("gate.level")!=6||f.GetList("gate.list")[1].asInteger()!=7||
      f.observer.events.size()!=10)return false;
-  std::puts("KODI_WIIU_SETTINGS_BASE_VALUES bool=1 int=1 number=1 string=1 list=1 invalid_rejected=1 callbacks=10");
+  SAY("KODI_WIIU_SETTINGS_BASE_VALUES bool=1 int=1 number=1 string=1 list=1 invalid_rejected=1 callbacks=10");
   if(!f.Save()||f.saved.empty())return false;
   TiXmlDocument saved;saved.Parse(f.saved.c_str());
   if(saved.Error()||!saved.RootElement()||std::string(saved.RootElement()->Value())!="settings")return false;
@@ -124,7 +137,7 @@ bool gate()
     if(e->Attribute("id")&&std::string(e->Attribute("id"))=="gate.text"&&e->GetText()&&std::string(e->GetText())=="A & <B>")escaped=true;
   }
   if(count!=5||!escaped)return false;
-  std::puts("KODI_WIIU_SETTINGS_BASE_SAVE fixture_real_serializer=1 parsed=1 values=5 escaped=1 charset_path_unlinked=1");
+  SAY("KODI_WIIU_SETTINGS_BASE_SAVE fixture_real_serializer=1 parsed=1 values=5 escaped=1 charset_path_unlinked=1");
   if(!f.SetDefault("gate.level")||f.GetInt("gate.level")!=4)return false;
   f.SetDefaults();
   if(f.GetNumber("gate.ratio")!=1.5||f.GetString("gate.text")!="initial"||f.GetList("gate.list")[1].asInteger()!=4)return false;
@@ -135,18 +148,24 @@ bool gate()
      f.hooks.size()!=15||std::vector<std::string>(f.hooks.end()-5,f.hooks.end())!=
      std::vector<std::string>{"unfillers","unconditions","uncallbacks","unsubsettings","unhandlers"})return false;
   f.Uninitialize();if(f.hooks.size()!=15)return false;
-  std::puts("KODI_WIIU_SETTINGS_BASE_LIFETIME default=1 all_defaults=1 unload=1 uninit_hooks=5 clear=1 expired=1 idempotent=1");
+  SAY("KODI_WIIU_SETTINGS_BASE_LIFETIME default=1 all_defaults=1 unload=1 uninit_hooks=5 clear=1 expired=1 idempotent=1");
   return true;
 }
 }
 int main()
 {
+  #if defined(__WIIU__)
+  WHBProcInit();
+  #endif
   bool ok=!CServiceBroker::IsLoggingUp();
   if(ok)CServiceBroker::CreateLogging();
   if(ok)ok=CServiceBroker::IsLoggingUp()&&gate();
   if(CServiceBroker::IsLoggingUp())CServiceBroker::DestroyLogging();
   spdlog::shutdown();
   if(ok)ok=!CServiceBroker::IsLoggingUp();
-  std::printf("KODI_WIIU_SETTINGS_BASE_%s rc=%d (original bounded lifecycle)\n",ok?"PASS":"FAIL",ok?0:1);
+  REPORT("KODI_WIIU_SETTINGS_BASE_%s rc=%d (original bounded lifecycle)\n",ok?"PASS":"FAIL",ok?0:1);
+  #if defined(__WIIU__)
+  WHBProcStopRunning();(void)WHBProcIsRunning();WHBProcShutdown();
+  #endif
   return ok?0:1;
 }
