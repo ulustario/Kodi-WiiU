@@ -2,6 +2,7 @@
 """Launcher comune per il solo package Cemu sperimentale già verificato.
 Non decide il PASS guest: ogni chiamante conserva il proprio oracle originale."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -40,7 +41,33 @@ def mode_verified(log,mode,first_guest_marker):
         ((mode=="interp" and len(disabled)==1 and disabled[0]<markers[0] and not initialized)
          or (mode=="jit" and len(initialized)==1 and initialized[0]<markers[0] and not disabled)))
 
-def run_guest(package,rpx,output,mode,seconds,done,*,on_poll=None,capture=False):
+
+# Only this controlled, generated, non-musical SD fixture set is accepted by the
+# optional file gate; existing callers get no SD data and unchanged behavior.
+LOCAL_FILE_SD_FIXTURE={
+    "sample.mp4":(10061,"6c0b60742cb199f82d435c61f5524b6c3e76b6d4e0d082ddb687ddcd4cd2dbbb"),
+    "tiny.mp4":(4,"8950abfda7b727630760dd35bcf5c3daa7631aff223a90f7728c0d2521dde10c"),
+    "malformed.mp4":(64,"be4d3ed1fc5f5cfa00735b28605a975f3293fa235d23abb1d9dea380fba0fb87"),
+    "oversize.mp4":(16777217,"1003b1b5dc078189799a1216ce0f9fbcebb94e8b6b83c58c4b03345f07f94ced"),
+}
+def prepare_local_file_sd(source,portable):
+    source=Path(source)
+    if source.is_symlink() or not source.is_dir():
+        raise ValueError("SD fixture directory non valida")
+    if {p.name for p in source.iterdir()}!=set(LOCAL_FILE_SD_FIXTURE):
+        raise ValueError("SD fixture set non corrispondente")
+    def check(p,size,digest):
+        if p.is_symlink() or not p.is_file() or p.stat().st_size!=size or hashlib.sha256(p.read_bytes()).hexdigest()!=digest:
+            raise ValueError("SD fixture bytes non corrispondenti: "+p.name)
+    for n,(size,digest) in LOCAL_FILE_SD_FIXTURE.items():check(source/n,size,digest)
+    target=portable/"sdcard"
+    target.mkdir()
+    for n,(size,digest) in LOCAL_FILE_SD_FIXTURE.items():
+        shutil.copyfile(source/n,target/n)
+        check(target/n,size,digest)
+    return {n:{"bytes":size,"sha256":digest} for n,(size,digest) in LOCAL_FILE_SD_FIXTURE.items()}
+
+def run_guest(package,rpx,output,mode,seconds,done,*,on_poll=None,capture=False,sd_content=None):
     """Esegue il binario verificato con directory portable temporanea.
     done(log) decide solo se fermare il processo dopo terminale; l'oracle
     verifica successivamente log completo, backend e host returncode."""
@@ -64,6 +91,9 @@ def run_guest(package,rpx,output,mode,seconds,done,*,on_poll=None,capture=False)
         cemu.chmod(0o755)
         portable=work/"portable"
         portable.mkdir()
+        if sd_content is not None:
+            sd_proof=prepare_local_file_sd(sd_content,portable)
+            (output/"sd-fixture-proof.json").write_text(json.dumps(sd_proof,indent=2))
         cpu_probe.gate.configure(portable/"settings.xml","vulkan")
         log=portable/"log.txt"
         env={k:os.environ[k] for k in ("PATH","DISPLAY","XAUTHORITY","LANG","LC_ALL") if k in os.environ}
