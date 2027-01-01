@@ -232,7 +232,13 @@ def verify_bundle(log):
     if not all(len(x)==1 for x in (start,end,bs,be,rp,fp)):return False
     if not rp[0]<start[0]<end[0]<bs[0]<be[0]<fp[0]:return False
     if not manager.verify("\n".join(rows[start[0]:end[0]+1]),guest=True):return False
-    actual=[l.split("ERROR <general>: ",1)[1] for l in rows[bs[0]:be[0]+1] if "[OSConsole] " in l and "ERROR <general>: Error loading texture:" in l]
+    # Sink fmt host usa ERROR, sink nativo verificato usa error; il messaggio resta esatto.
+    pattern=re.compile(r"(?:ERROR|error) <general>: (Error loading texture: .*)$")
+    actual=[]
+    for line in rows[bs[0]:be[0]+1]:
+        if "[OSConsole] " not in line:continue
+        match=pattern.search(line)
+        if match:actual.append(match.group(1))
     return actual==ERRORS
 
 def verify_edge(log):
@@ -267,6 +273,9 @@ def self_test():
     local=local[:-2]+["ERROR <general>: "+e for e in ERRORS]+local[-2:]
     full=["KODI_GUI_RENDER_PASS fixture"]+xbt+local+["KODI_GL_FBO_RGBA16_PASS"]
     assert verify_bundle(fmt(full))
+    native=[row.replace("ERROR <general>: ","error <general>: ",1) if row.startswith("ERROR <general>: ") else row for row in full]
+    assert verify_bundle(fmt(native))
+    wrong=list(native);i=next(i for i,row in enumerate(wrong) if row.startswith("error <general>: Error loading texture:"));wrong[i]=wrong[i].replace("error <general>","warning <general>",1);assert not verify_bundle(fmt(wrong))
     assert not verify_bundle(fmt(full[1:]))
     assert not verify_bundle(fmt(full[:-1]))
     wrong=list(full);wrong.remove("ERROR <general>: "+ERRORS[0]);assert not verify_bundle(fmt(wrong))
