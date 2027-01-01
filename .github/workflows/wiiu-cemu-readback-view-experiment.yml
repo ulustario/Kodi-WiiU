@@ -1,0 +1,288 @@
+name: Wii U Cemu aligned RGBA read-only view staging experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ci/cemu-readback-view-experiment/**'
+      - '.github/workflows/wiiu-cemu-readback-view-experiment.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      cache_hit: ${{ steps.cache.outputs.cache-hit }}
+      binary_sha: ${{ steps.package.outputs.binary_sha }}
+      manifest_sha: ${{ steps.package.outputs.manifest_sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install system build dependencies from upstream CMake requirements
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Test exact patch functions and all TO masks
+        run: |
+          ulimit -c 0
+          python3 -B ci/cemu-patched/check_trap_logic.py
+          python3 -B ci/cemu-patched/test_probe.py
+      - name: Restore only a previously runtime-tested binary package
+        id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-readback-view
+          key: cemu-trap-clear-view-readback-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/**','ci/cemu-clear-experiment/**','ci/cemu-readback-view-experiment/**','ci/gl-image-ui-verified/gate.py','ci/local-app-cemu/**','kodi-local-app-gate/tests/oracle.py') }}
+      - name: Build source-pinned diagnostic emulator if not cached
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/cemu-readback-view-build
+          bash ci/cemu-readback-view-experiment/build.sh "$RUNNER_TEMP/cemu-src" "$RUNNER_TEMP/cemu-readback-view" 2>&1 | tee artifacts/cemu-readback-view-build/build.log
+      - name: Verify experimental package including all exact patches
+        id: package
+        run: |
+          python3 -B ci/cemu-readback-view-experiment/verify_view_package.py "$RUNNER_TEMP/cemu-readback-view"
+          ldd "$RUNNER_TEMP/cemu-readback-view/Cemu" | tee /tmp/cemu-readback-view-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-readback-view-ldd.txt
+          echo "binary_sha=$(sha256sum "$RUNNER_TEMP/cemu-readback-view/Cemu" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "manifest_sha=$(sha256sum "$RUNNER_TEMP/cemu-readback-view/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-view-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback-view/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-view-readback-experiment-build-log
+          path: artifacts/cemu-readback-view-build/
+          if-no-files-found: ignore
+          retention-days: 7
+  emulator:
+    needs: build
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-view-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback-view
+      - name: Reuse the exact five PPC RPXs from stock run 52966219991
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-trap-build
+          path: ${{ runner.temp }}/trap-input
+          repository: ${{ github.repository }}
+          run-id: 52966219991
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: bash ci/cemu-patched/install_deps.sh
+      - name: Verify package and linked libraries
+        run: |
+          python3 -B ci/cemu-readback-view-experiment/verify_view_package.py "$RUNNER_TEMP/cemu-readback-view"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-readback-view/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-readback-view/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-readback-view/Cemu"
+          ldd "$RUNNER_TEMP/cemu-readback-view/Cemu" | tee /tmp/cemu-readback-view-ldd.txt
+          ! grep -q 'not found' /tmp/cemu-readback-view-ldd.txt
+      - name: Run immutable probes including taken negative controls
+        shell: bash
+        run: |
+          ulimit -c 0
+          mkdir -p artifacts/cemu-readback-view-guest
+          rc=0
+          for case in control tw twi tw_taken twi_taken; do
+            if ! xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-patched/run_probe.py --package "$RUNNER_TEMP/cemu-readback-view" \
+              --artifact "$RUNNER_TEMP/trap-input" --case "$case" --mode "${{ matrix.mode }}" \
+              --output "artifacts/cemu-readback-view-guest/$case"; then
+              rc=1
+            fi
+          done
+          exit "$rc"
+      - name: Preserve actual positive and negative diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-view-readback-experiment-${{ matrix.mode }}
+          path: artifacts/cemu-readback-view-guest/
+          if-no-files-found: warn
+          retention-days: 7
+  screen:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+      NATIVE_RUN: '53138386897'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout historical pinned original oracle and launcher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a4c30e609e53c287b1bb050833451e190ea5210
+          path: immutable-oracles
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-view-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback-view
+      - name: Reuse exact already verified full Screen RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-gl-gate
+          path: ${{ runner.temp }}/screen-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify native provenance and same build package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/cemu-readback-view-screen
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" > artifacts/cemu-readback-view-screen/native-run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" > artifacts/cemu-readback-view-screen/native-artifacts.json
+          python3 -B ci/cemu-readback-view-experiment/verify_view_package.py "$RUNNER_TEMP/cemu-readback-view"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-readback-view/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-readback-view/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-readback-view/Cemu"
+          ldd "$RUNNER_TEMP/cemu-readback-view/Cemu" | tee artifacts/cemu-readback-view-screen/ldd.txt
+          ! grep -q 'not found' artifacts/cemu-readback-view-screen/ldd.txt
+      - name: Replay all original GUI, hidden-clear, XBT, widget and Screen checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-readback-view-experiment/run_screen.py --package "$RUNNER_TEMP/cemu-readback-view" \
+              --artifact "$RUNNER_TEMP/screen-native" --output artifacts/cemu-readback-view-screen \
+              --native-run artifacts/cemu-readback-view-screen/native-run.json --native-artifacts artifacts/cemu-readback-view-screen/native-artifacts.json \
+              --oracle-root immutable-oracles --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-view-readback-experiment-screen
+          path: artifacts/cemu-readback-view-screen/
+          if-no-files-found: warn
+          retention-days: 7
+  app:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [jit, interp]
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+      NATIVE_RUN: '53138964955'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout historical pinned original oracle and launcher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a4c30e609e53c287b1bb050833451e190ea5210
+          path: immutable-oracles
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-view-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback-view
+      - name: Reuse exact unchanged app RPX
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-local-app
+          path: ${{ runner.temp }}/app-native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Verify native provenance and same build package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/cemu-readback-view-app
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN" > artifacts/cemu-readback-view-app/native-run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$NATIVE_RUN/artifacts" > artifacts/cemu-readback-view-app/native-artifacts.json
+          python3 -B ci/cemu-readback-view-experiment/verify_view_package.py "$RUNNER_TEMP/cemu-readback-view"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-readback-view/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-readback-view/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-readback-view/Cemu"
+          ldd "$RUNNER_TEMP/cemu-readback-view/Cemu" | tee artifacts/cemu-readback-view-app/ldd.txt
+          ! grep -q 'not found' artifacts/cemu-readback-view-app/ldd.txt
+          python3 -B ci/cemu-readback-view-experiment/run_app.py --self-test --oracle-root immutable-oracles
+      - name: Replay unchanged app with exact touch, decode, 4.1M pixels and cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/cemu-readback-view-experiment/run_app.py --mode "${{ matrix.mode }}" --package "$RUNNER_TEMP/cemu-readback-view" \
+              --artifact "$RUNNER_TEMP/app-native" --output artifacts/cemu-readback-view-app \
+              --native-run artifacts/cemu-readback-view-app/native-run.json --native-artifacts artifacts/cemu-readback-view-app/native-artifacts.json \
+              --oracle-root immutable-oracles --binary-sha "$EXPECTED_BINARY" --manifest-sha "$EXPECTED_MANIFEST" --provider-run "$GITHUB_RUN_ID"
+      - name: Preserve actual app diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cemu-trap-clear-view-readback-experiment-app-${{ matrix.mode }}
+          path: artifacts/cemu-readback-view-app/
+          if-no-files-found: warn
+          retention-days: 7
+  cache_verified:
+    needs: [build, emulator, screen, app]
+    if: needs.build.outputs.cache_hit != 'true'
+    runs-on: ubuntu-24.04
+    env:
+      EXPECTED_BINARY: ${{ needs.build.outputs.binary_sha }}
+      EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest_sha }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-view-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback-view
+      - name: Verify and save only successful patched package
+        run: |
+          python3 -B ci/cemu-readback-view-experiment/verify_view_package.py "$RUNNER_TEMP/cemu-readback-view"
+          printf '%s  %s\n' "$EXPECTED_BINARY" "$RUNNER_TEMP/cemu-readback-view/Cemu" | sha256sum --check
+          printf '%s  %s\n' "$EXPECTED_MANIFEST" "$RUNNER_TEMP/cemu-readback-view/SHA256SUMS" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/cemu-readback-view/Cemu"
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/cemu-readback-view
+          key: cemu-trap-clear-view-readback-experiment-ubuntu24-x64-a6fb0a48-${{ hashFiles('ci/cemu-patched/apply_trap_patch.py','ci/cemu-patched/build.sh','ci/cemu-patched/install_deps.sh','ci/cemu-patched/verify_package.py','ci/cemu-patched/cmake/**','ci/cemu-clear-experiment/**','ci/cemu-readback-view-experiment/**','ci/gl-image-ui-verified/gate.py','ci/local-app-cemu/**','kodi-local-app-gate/tests/oracle.py') }}
