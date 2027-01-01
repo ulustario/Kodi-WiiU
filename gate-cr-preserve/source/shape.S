@@ -93,4 +93,4 @@ cr_clobber:
  cmpwi 7,3,0
  blr
 .size cr_clobber,.-cr_clobber
-.section .note.GNU-stack,"",@progbits
+/* WUT elf2rpl does not accept a GNU-stack note section. */
