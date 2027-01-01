@@ -1,6 +1,19 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 1 gennaio 2027, 15:21 CET.
+Ultimo aggiornamento: 1 gennaio 2027, 15:48 CET.
+
+## Aggiornamento verificato: 1 gennaio 2027, 15:48 CET
+
+- **Cemu** [53149278761](https://github.com/ulustario/Kodi-WiiU/actions/runs/53149278761): 17/17 prove reali, JIT/interprete, incluse correzioni CR PowerPC e VFS truncate; cache del provider salvata e verificata. Artifact 18405288442. 
+- **Audio/video prebuffer** [53152638773](https://github.com/ulustario/Kodi-WiiU/actions/runs/53152638773): entrambe le CPU Cemu PASS. 16 frame con 6.558.720 pixel confrontati, 16 upload byte-esatti, dieci presentazioni TV/DRC nei limiti del clock AX, 15.360 campioni per 320 ms, abort e cleanup. È una prova diagnostica di presentazione prebuffer, non riproduzione Kodi completa né hardware reale.
+- **Filesystem** [53152396925](https://github.com/ulustario/Kodi-WiiU/actions/runs/53152396925): entrambe le CPU PASS sul WUT originale con correzione st_blocks, stima logica e non allocazione fisica. Browser locale [53151594969](https://github.com/ulustario/Kodi-WiiU/actions/runs/53151594969) PASS entrambe: directory ordinata, selezione, rifiuto file malformato, visualizzazione clip e unmount. Non ancora browser Kodi completo. CFileFactory/CPosixFile originali: reali prove host positive; compilazione native avviata.
+- **Python** [53151882031](https://github.com/ulustario/Kodi-WiiU/actions/runs/53151882031): _struct e _json originali statici PASS entrambe le CPU, ordine byte BE/LE, Python C accelerator, cleanup, uscita zero. XML originale libexpat/pyexpat/_elementtree positivo su host, non ancora nativo. [53152939711](https://github.com/ulustario/Kodi-WiiU/actions/runs/53152939711): pacchetto core Python nativo compilato, 192 file (10.006.009 byte), verifica e cache condizionale a collaudo Cemu entrambe CPU in corso. 
+- **Font**: [53152318497](https://github.com/ulustario/Kodi-WiiU/actions/runs/53152318497) host shaping/glyph reale, [53153002510](https://github.com/ulustario/Kodi-WiiU/actions/runs/53153002510) native FreeType 2.13.2 e HarfBuzz 8.3.0 compilati. RPX a44af514f... e prefix minimo 94 file; gate Cemu confronta 40 righe host autentiche, cache esclusivamente dopo entrambi i successi. 
+- **Mixed MP4** [758cec36](https://github.com/ulustario/Kodi-WiiU/commit/758cec36e51a9f8ab58cd21c7980aff387fdd4a4): host verificato, una sola demux FFmpeg, H.264 + AAC/PCM LE/BE, 30.720 campioni stereo 48 kHz senza differenze, CRC video, PTS, drain e otto casi negativi. gate nativo successivo; non ancora player completo.
+- **Cache** [53151092128](https://github.com/ulustario/Kodi-WiiU/actions/runs/53151092128): cinque cache realmente ripristinate, circa 11 MB compressi e circa 5 secondi, oltre al provider Cemu qualificato. 
+- **Prossima integrazione** [c86bcdc1](https://github.com/ulustario/Kodi-WiiU/commit/c86bcdc1790894e4328351210ab73d4645d18e71): gate guest font, cache Python e build filesystem originali indipendenti. Nessuna attestazione di successo prima dei log effettivi. Rete reale rimane disabilitata fino a CSPRNG, TLS e autenticazione verificati; add-on Python compatibilità generale ancora obiettivo. Nessuna prova fisica disponibile.
+
+
 
 ## Stato verificato
 
