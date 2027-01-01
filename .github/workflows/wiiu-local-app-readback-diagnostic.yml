@@ -1,0 +1,87 @@
+name: Wii U native app framebuffer size diagnostic on compiled Cemu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ci/local-app-readback-diagnostic/**'
+      - '.github/workflows/wiiu-local-app-readback-diagnostic.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [interp, jit]
+    env:
+      NATIVE_RUN: '53142221802'
+      PROVIDER_RUN: '53140452124'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Checkout the immutable historical oracles and their original launcher
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a4c30e609e53c287b1bb050833451e190ea5210
+          path: immutable-oracles
+          persist-credentials: false
+      - name: Reuse completed provider package, no emulator rebuild
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: cemu-trap-clear-readback-experiment-package
+          path: ${{ runner.temp }}/cemu-readback
+          repository: ${{ github.repository }}
+          run-id: ${{ env.PROVIDER_RUN }}
+          github-token: ${{ github.token }}
+      - name: Reuse unchanged exact native RPX and content
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wiiu-local-app
+          path: ${{ runner.temp }}/native
+          repository: ${{ github.repository }}
+          run-id: ${{ env.NATIVE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install same ABI dependencies
+        run: |
+          bash ci/cemu-patched/install_deps.sh
+          sudo apt-get install -y --no-install-recommends imagemagick
+      - name: Attest previous successful provider build and CPU jobs and immutable native provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/readback
+          for kind in native provider;do
+            case "$kind" in native) id="$NATIVE_RUN";; provider) id="$PROVIDER_RUN";;esac
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id" > "artifacts/readback/$kind-run.json"
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" > "artifacts/readback/$kind-artifacts.json"
+          done
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$PROVIDER_RUN/jobs" > artifacts/readback/provider-jobs.json
+          python3 -B ci/cemu-readback-verify/verify_external.py "$RUNNER_TEMP/cemu-readback" artifacts/readback
+          chmod 755 "$RUNNER_TEMP/cemu-readback/Cemu"
+          ldd "$RUNNER_TEMP/cemu-readback/Cemu" | tee artifacts/readback/ldd.txt
+          ! grep -q 'not found' artifacts/readback/ldd.txt
+      - name: Replay native diagnostic and retain original strict app classification
+        shell: bash
+        run: |
+          set -euo pipefail
+          ulimit -c 0
+          python3 -B ci/local-app-readback-diagnostic/run_app.py --oracle-root immutable-oracles --self-test
+          xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+              python3 -B ci/local-app-readback-diagnostic/run_app.py --mode "${{ matrix.mode }}" --package "$RUNNER_TEMP/cemu-readback" \
+              --artifact "$RUNNER_TEMP/native" --output artifacts/readback --oracle-root immutable-oracles \
+              --native-run artifacts/readback/native-run.json --native-artifacts artifacts/readback/native-artifacts.json \
+              --provider-proof artifacts/readback
+      - name: Preserve actual guest diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wiiu-local-app-readback-diagnostic-${{ matrix.mode }}
+          path: artifacts/readback/
+          if-no-files-found: warn
+          retention-days: 7
