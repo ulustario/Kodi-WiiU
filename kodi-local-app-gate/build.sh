@@ -40,12 +40,21 @@ GITHUB_OUTPUT="$work/ffmpeg-output.txt" bash "$repo/ffcodec-mp4-gate/build.sh" "
 cmake -S "$root" -B "$work/gate" -G Ninja -DCMAKE_BUILD_TYPE=Release \
  -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" -DKODI_ROOT="$kodi" -DGX2GL_ROOT="$gx" -DGX2GL_CAFEGLSL_ROOT="$cafe" \
  -DSETTINGS_STAGE="$work/settings-stage" -DPLAYBACK_STAGE="$work/playback-stage" -DAPP_CONTENT="$out/content"
-cmake --build "$work/gate" --parallel 2 --target kodi-wiiu-app-local kodi-wiiu-app-selftest
+# Prova di selezione effettiva, stesso ordinamento dello stage settings.
+printf '%s\n' '#include "threads/CriticalSection.h"' | \
+ "$DEVKITPPC/bin/powerpc-eabi-g++" -std=c++17 -mcpu=750 -meabi -mhard-float -D__WIIU__ -DTARGET_POSIX \
+ -I"$work/settings-stage" -I"$kodi/xbmc" -I"$DEVKITPRO/wut/include" -E -x c++ - > "$work/settings-preprocessed.txt"
+grep -F 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CWiiURecursiveMutex>' "$work/settings-preprocessed.txt" > "$out/settings/native-lock-preprocessor.txt"
+if grep -Fq 'class CCriticalSection : public XbmcThreads::CountingLockable<XbmcThreads::CRecursiveMutex>' "$work/settings-preprocessed.txt";then exit 1;fi
+cmake --build "$work/gate" --parallel 2 --target kodi-wiiu-app-local_wuhb kodi-wiiu-app-selftest_wuhb
 # Gli stessi header OSMutex originali/adattati, senza doppio ABI.
 cmp "$work/playback-stage/locks/threads/CriticalSection.h" "$work/gate/graphic-context-source/threads/CriticalSection.h"
 cmp "$work/playback-stage/locks/threads/Lockables.h" "$work/gate/graphic-context-source/threads/Lockables.h"
 cmp "$repo/kodi-critical-gate/source/wiiu_recursive_mutex.h" "$work/gate/graphic-context-source/wiiu_recursive_mutex.h"
 cmp "$work/settings-stage/kodi_clog_original.h" "$work/gate/texture-source/kodi_clog_original.h"
+for header in threads/CriticalSection.h threads/Lockables.h wiiu_recursive_mutex.h;do
+ cmp "$work/settings-stage/$header" "$work/gate/graphic-context-source/$header"
+done
 cp "$work/settings-stage/app-settings-shared-proof.txt" "$out/settings/"
 cp "$work/gate/provider-trace.json" "$work/gate/"original-*.sha256 "$work/gate/"staged-*.sha256 "$out/gl/"
 cp -r "$work/gate/video-generated" "$out/gl/"

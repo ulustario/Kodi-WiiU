@@ -30,12 +30,18 @@ foreach(n ISetting ISettingControl Setting SettingCategoryAccess SettingConditio
   SettingControl SettingUtils SettingsValueXmlSerializer XBMCTinyXML SettingsBase app_settings_utils)
  list(APPEND settings_sources "${SETTINGS_STAGE}/${n}.cpp")
 endforeach()
+# Copia byte-esatta dei due header canonici: CMake può spostare un include
+# SYSTEM transitivo dopo gli include Kodi. Lo stage locale resta prioritario.
+file(MAKE_DIRECTORY "${SETTINGS_STAGE}/threads")
+foreach(header threads/CriticalSection.h threads/Lockables.h wiiu_recursive_mutex.h)
+ configure_file("${CMAKE_BINARY_DIR}/graphic-context-source/${header}" "${SETTINGS_STAGE}/${header}" COPYONLY)
+endforeach()
 # Variant, mutex e CLog sono le implementazioni originali già presenti nel target GL.
 add_library(kodi_local_app_settings STATIC source/app_settings.cpp ${settings_sources})
-target_compile_features(kodi_local_app_settings PUBLIC cxx_std_17)
+set_target_properties(kodi_local_app_settings PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
 target_compile_definitions(kodi_local_app_settings PRIVATE TARGET_POSIX)
 target_compile_options(kodi_local_app_settings PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections)
-target_include_directories(kodi_local_app_settings BEFORE PRIVATE "${SETTINGS_STAGE}" "${CMAKE_BINARY_DIR}/graphic-context-source"
+target_include_directories(kodi_local_app_settings BEFORE PRIVATE "${SETTINGS_STAGE}"
  "${KODI_ROOT}/xbmc" "${KODI_ROOT}/xbmc/settings" "${KODI_ROOT}/xbmc/settings/lib" "${KODI_ROOT}/xbmc/utils")
 target_include_directories(kodi_local_app_settings SYSTEM PRIVATE "${XML_PREFIX}/include")
 target_link_libraries(kodi_local_app_settings PUBLIC kodi_original_gui_control PRIVATE
@@ -47,7 +53,8 @@ add_library(kodi_local_app_playback STATIC
  "${PLAYBACK_STAGE}/kodi_picture_original.cpp"
  "${PLAYBACK_STAGE}/kodi_original_buffer.cpp"
  "${PLAYBACK_STAGE}/ConversionMatrix.cpp")
-target_compile_features(kodi_local_app_playback PRIVATE c_std_11 cxx_std_17)
+target_compile_features(kodi_local_app_playback PRIVATE c_std_11)
+set_target_properties(kodi_local_app_playback PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
 target_compile_definitions(kodi_local_app_playback PRIVATE TARGET_POSIX)
 target_compile_options(kodi_local_app_playback PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections)
 target_include_directories(kodi_local_app_playback SYSTEM PRIVATE "${FFMPEG_PREFIX}/include")
@@ -64,7 +71,7 @@ if(NOT rc EQUAL 0)
  message(FATAL_ERROR "Staging renderer video originale fallito")
 endif()
 add_library(kodi_local_app_video STATIC "${REPO}/kodi-video-present-gate/source/video_presenter.cpp")
-target_compile_features(kodi_local_app_video PRIVATE cxx_std_17)
+set_target_properties(kodi_local_app_video PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
 target_compile_options(kodi_local_app_video PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
 target_include_directories(kodi_local_app_video PRIVATE "${CMAKE_BINARY_DIR}/video-generated"
  "${REPO}/kodi-video-present-gate/source" "${REPO}/kodi-local-playback-gate/source")
@@ -72,7 +79,7 @@ target_link_libraries(kodi_local_app_video PUBLIC gl33_gx2_core wut)
 foreach(mode local selftest)
  set(target "kodi-wiiu-app-${mode}")
  add_executable("${target}" source/main.cpp source/display.cpp)
- target_compile_features("${target}" PRIVATE cxx_std_17)
+ set_target_properties("${target}" PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
  target_compile_options("${target}" PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
  target_include_directories("${target}" PRIVATE
   "${REPO}/gate-gl/gui-image-local" "${REPO}/gate-gl/source" "${CMAKE_BINARY_DIR}/texture-source"
