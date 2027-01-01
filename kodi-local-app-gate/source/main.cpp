@@ -22,6 +22,7 @@
 #include <array>
 #include <vector>
 #include <cstdlib>
+#include <limits>
 #include "pixel_oracle.h"
 namespace {
 using kodi_local_app::AppSettings;
@@ -30,7 +31,7 @@ using kodi_gui_image_local::Screen;
 using kodi_gui_image_local::Request;
 using kodi_video_present::VideoPresenter;
 using namespace kodi_local_playback;
-constexpr char fixturePath[]="/vol/content/xbt-fixtures";
+constexpr char fixturePath[]="fs:/vol/content/xbt-fixtures";
 using Clock=std::chrono::steady_clock;
 bool Running(){return WHBProcIsRunning()&&ProcUIInForeground();}
 class Application {
@@ -42,6 +43,9 @@ public:
  bool settingsLive=false,displayLive=false,screenLive=false,videoLive=false;
  bool testStop=false,requestedStop=false;
  unsigned presented=0;
+#if defined(KODI_LOCAL_APP_SELFTEST)
+ int64_t syntheticEpoch=0;
+#endif
  Clock::time_point firstFrame{},started=Clock::now();
  unsigned Time()const{
   return static_cast<unsigned>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-started).count())+1000;
@@ -90,8 +94,8 @@ public:
 #if defined(KODI_LOCAL_APP_SELFTEST)
   if(testStop&&frame.index==2){
    // La stessa route autentica touch: nessun comando impostato direttamente.
-   if(!screen.InjectSyntheticTouch(true,640,240,5000000000LL)||
-      !screen.InjectSyntheticTouch(false,0,0,5100000000LL))return PresentDecision::Failed;
+   if(!screen.InjectSyntheticTouch(true,640,240,syntheticEpoch+5000000000LL)||
+      !screen.InjectSyntheticTouch(false,0,0,syntheticEpoch+5100000000LL))return PresentDecision::Failed;
   }
 #else
   if(!screen.Poll())return PresentDecision::Failed;
@@ -158,8 +162,13 @@ public:
  bool Run(){
   if(!Running()||!screen.Poll()||screen.Consume()!=Request::None)return false;
   OSReport("KODI_LOCAL_APP_VPAD real_poll=1 physical_unverified=1\n");
-  if(!TapPlay(1000000000LL)||!Play()||!Running()||!TapPlay(3000000000LL)||!Play(true)||!Running())return false;
-  if(!screen.InjectSyntheticTouch(true,640,240,7000000000LL)||!screen.InjectSyntheticTouch(false,0,0,7100000000LL)||
+  // Stesso clock monotono usato dal vero Poll; la Bridge rifiuta input
+  // anteriori a lastTime e richiede un rilascio dopo un disconnect.
+  syntheticEpoch=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
+  if(syntheticEpoch<0||syntheticEpoch>std::numeric_limits<int64_t>::max()-8000000000LL||
+     !screen.InjectSyntheticTouch(false,0,0,syntheticEpoch)||screen.Consume()!=Request::None)return false;
+  if(!TapPlay(syntheticEpoch+1000000000LL)||!Play()||!Running()||!TapPlay(syntheticEpoch+3000000000LL)||!Play(true)||!Running())return false;
+  if(!screen.InjectSyntheticTouch(true,640,240,syntheticEpoch+7000000000LL)||!screen.InjectSyntheticTouch(false,0,0,syntheticEpoch+7100000000LL)||
      screen.Consume()!=Request::Back||screen.Consume()!=Request::None)return false;
   OSReport("KODI_LOCAL_APP_TOUCH back=1 real_route=1 synthetic=1\n");return true;
  }

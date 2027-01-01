@@ -12,6 +12,8 @@ def body(path,first,last):
 # Gli stessi corpi originali sono già presenti in manager/URL e nell'input GUI.
 spec=(
  ("xbmc/utils/StringUtils.cpp",417,420,providers/'manager-string-utils.cpp'),
+ ("xbmc/utils/StringUtils.cpp",722,742,providers/'bundle-string-utils.cpp'),
+ ("xbmc/utils/StringUtils.cpp",759,789,providers/'bundle-string-utils.cpp'),
  ("xbmc/utils/StringUtils.cpp",791,796,providers/'manager-string-utils.cpp'),
  ("xbmc/utils/StringUtils.cpp",1550,1565,None),
  ("xbmc/URL.cpp",652,688,providers/'URL-local.cpp'),
@@ -30,4 +32,4 @@ for path,first,last,provider in spec:
  proof.append(f"{path}:{first}-{last} shared={provider.relative_to(build)} sha256={hashlib.sha256(exact).hexdigest()}")
 (stage/'app_settings_utils.cpp').write_bytes(result)
 (stage/'app-settings-shared-proof.txt').write_text("\n".join(proof)+"\n")
-print("KODI_LOCAL_APP_SETTINGS_SHARED_PASS ranges=4")
+print("KODI_LOCAL_APP_SETTINGS_SHARED_PASS ranges=6")
