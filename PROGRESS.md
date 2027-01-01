@@ -1,8 +1,19 @@
 # Stato del progetto Kodi-WiiU
 
-Ultimo aggiornamento: 1 gennaio 2027, 15:48 CET.
+Ultimo aggiornamento: 1 gennaio 2027, 15:53 CET.
 
-## Aggiornamento verificato: 1 gennaio 2027, 15:48 CET
+## Aggiornamento verificato: 1 gennaio 2027, 15:53 CET
+
+- **Cache Python** [53153678409](https://github.com/ulustario/Kodi-WiiU/actions/runs/53153678409) 4/4 PASS: stesso RPX su entrambe le CPU Cemu, save e restore indipendente con hit esatto e verifica dei 192 file/ABI. Dimensione compressa effettiva 2.821.041 byte (2,69 MiB). Nessun compilatore/kernel condiviso da modificare.
+- **XML con cache** [53154019420](https://github.com/ulustario/Kodi-WiiU/actions/runs/53154019420): hit reale, verifica identità toolchain/header, estensione originale Expat e moduli Python in 4 s, archivio nativo 145→147 membri (solo config.o sostituito, due aggiunti, base invariata), nuovo RPX collegato; host test XML PASS. Job complessivo rosso per controllo post-link troppo restrittivo su wrapper eliminato dal linker. Verifica corretta del simbolo ParserCreate_MM e collaudo del medesimo RPX ancora necessari; nessuna dichiarazione runtime.
+- **VFS originale** [53153678324](https://github.com/ulustario/Kodi-WiiU/actions/runs/53153678324) compilazione nativa PASS, RPX 620.797 byte. [53153958292](https://github.com/ulustario/Kodi-WiiU/actions/runs/53153958292) Cemu JIT/interprete 2/2 PASS: veri CFileFactory/CPosixFile, SD mount, 64 byte scritti, st_blocks corretti, seek rigettati senza alterazione del cursore, rename, delete e unmount. Host livello superiore CFile [026ffa85](https://github.com/ulustario/Kodi-WiiU/commit/026ffa852dab8ff38ea9622fc6e79861094ad636): prova locale circoscritta, lettura 137 byte, EOF/stat/LoadFile/cleanup e 17 rifiuti. Non ancora runtime Open completo e servizi di cache/autenticazione.
+- **MP4 misto** [53153719867](https://github.com/ulustario/Kodi-WiiU/actions/runs/53153719867) host CI PASS incl. ASAN/UBSAN wrapper; [53154178752](https://github.com/ulustario/Kodi-WiiU/actions/runs/53154178752) native build PASS, RPX 1.705.523 byte, veri quattro decoder, 204 membri PPC, nessun resampling. Guest gate indipendente in corso.
+- **Font**: prima prova Cemu JIT ha prodotto righe raster con advance letterale a causa di formattazione OSReport %ld non disponibile, tutte le altre metriche/CRC viste corrispondono. Nessuna qualificazione cache. [ab59426f](https://github.com/ulustario/Kodi-WiiU/commit/ab59426f8e66473f19ff6ba59fee37d73be09ef7) correzione solo formattazione diagnostica %d/int con assert PPC32; riuso librerie build esatta da artefatto, non cache qualificata. Viewer font effettivo in preparazione.
+- **Profili e add-on** [7d6a1e4c](https://github.com/ulustario/Kodi-WiiU/commit/7d6a1e4c58f879d78c154a814a004fb2c7834d94): audit sorgenti ciclo vita host, 21 sorgenti esatti e cinque tabelle servizi. Non è invocazione add-on. CProfile originale/lettura e salvataggio XML in memoria, 22 controlli host PASS, nessun dato profilo reale. [17d9a527](https://github.com/ulustario/Kodi-WiiU/commit/17d9a527075b51c3e710a9cb0400fe63d27f68fe) build nativa preparata, ancora da confermare.
+
+
+
+## Aggiornamento verificato: 1 gennaio 2027, 15:45 CET
 
 - **Cemu** [53149278761](https://github.com/ulustario/Kodi-WiiU/actions/runs/53149278761): 17/17 prove reali, JIT/interprete, incluse correzioni CR PowerPC e VFS truncate; cache del provider salvata e verificata. Artifact 18405288442. 
 - **Audio/video prebuffer** [53152638773](https://github.com/ulustario/Kodi-WiiU/actions/runs/53152638773): entrambe le CPU Cemu PASS. 16 frame con 6.558.720 pixel confrontati, 16 upload byte-esatti, dieci presentazioni TV/DRC nei limiti del clock AX, 15.360 campioni per 320 ms, abort e cleanup. È una prova diagnostica di presentazione prebuffer, non riproduzione Kodi completa né hardware reale.
